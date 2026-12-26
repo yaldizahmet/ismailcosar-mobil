@@ -38,3 +38,27 @@ export function girisHataMetni(h?: string): string {
     : h === 'izin' ? 'Başka kişi ekleme izniniz yok. Rehberinize danışın.'
     : 'Kullanıcı adı ya da şifre hatalı. Rehberinizin mesajındaki gibi yazın.';
 }
+
+// ── Bilgi yarışması ve anket (web uygulamasıyla aynı fonksiyonlar) ──
+export type Soru = { id: number; soru: string; siklar: string[]; dogru: number; aciklama?: string; sehir?: string | null };
+export type YarismaVerisi = { sorular: Soru[]; tablo?: { ad: string; puan: number; son?: string; ben?: boolean }[]; cevaplar?: { id: number; secim: number; gun: string }[]; kisi?: string };
+export const yarismaGetir = (kod: string, oyuncu: string, erisim: string | null) => rpc<YarismaVerisi | null>('yarisma_getir', { p_kod: kod, p_oyuncu: oyuncu, p_erisim: erisim });
+export const yarismaCevap = (kod: string, oyuncu: string, ad: string, cevaplar: { id: number; secim: number }[], erisim: string | null) =>
+  rpc<boolean>('yarisma_cevap', { p_kod: kod, p_oyuncu: oyuncu, p_ad: ad, p_cevaplar: cevaplar, p_erisim: erisim });
+export const anketGonder = (kod: string, cihaz: string, rehber: number, otel: number, genel: number, yorum: string) =>
+  rpc<boolean>('anket_gonder', { p_kod: kod, p_cihaz: cihaz, p_rehber: rehber, p_otel: otel, p_genel: genel, p_yorum: yorum || null });
+
+// ── Şehir rehberi (kültür turları) ──
+export type Mekan = { id: number; sehir: string; diger_adlar?: string[] | null; tur: 'gezi' | 'yemek' | string; ad: string; aciklama?: string | null; harita?: string | null; sira?: number; lat?: number | null; lng?: number | null };
+export async function sehirRehberi(): Promise<Mekan[]> {
+  const r = await fetch(`${SB_URL}/rest/v1/sehir_rehberi?select=id,sehir,diger_adlar,tur,ad,aciklama,harita,sira,lat,lng&yayinda=eq.true&order=sira.desc`, {
+    headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` },
+  });
+  if (!r.ok) throw new Error(`sunucu ${r.status}`);
+  return (await r.json()) as Mekan[];
+}
+
+export const SITE = 'https://ismailcosarturizm.com.tr/';
+export const VARSAYILAN_YORUM = 'https://maps.app.goo.gl/kcsyZAUVKr1JB5UH9';
+export const yorumLink = (v: Kafile | null) => (v && /^https:\/\//.test(v.yorum_link || '') ? (v.yorum_link as string) : VARSAYILAN_YORUM);
+export const normal = (s: string) => (s || '').toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');

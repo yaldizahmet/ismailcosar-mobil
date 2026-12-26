@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { Anket } from '../../bilesen/Anket';
 import { Bos, Ekran, Kart, s } from '../../bilesen/ortak';
+import { oku } from '../../lib/depo';
+import { YarismaVerisi } from '../../lib/sunucu';
+import { acikSorular, Cevaplar, siradaki, siraliSorular } from '../../lib/yarisma';
 import { kutsalMi, useMisafir } from '../../lib/misafir';
 import { ProgramMaddesi } from '../../lib/sunucu';
 import { R } from '../../lib/tema';
@@ -62,6 +67,9 @@ export default function Bugun() {
         </Kart>
       ) : null}
 
+      {v.bitis && gunSayisi(v.bitis, n.tarih) >= 0 && m.kod ? <Anket kod={m.kod} /> : null}
+      <GununSorusu />
+
       <Kart etiket={`Bugünün programı · ${tarihYaz(n.tarih)}`}>
         {bugunku.length ? bugunku.map((p, k) => <Madde key={k} p={p} gecti={(saatDk(p.saat) ?? 0) < n.dk} />) : <Text style={s.ikinci}>Bugün için program girilmemiş.</Text>}
       </Kart>
@@ -108,5 +116,30 @@ function Madde({ p, gecti }: { p: ProgramMaddesi; gecti: boolean }) {
         {p.yer ? <Text style={s.ikinci}>{p.yer}</Text> : null}
       </View>
     </View>
+  );
+}
+
+// Günün sorusu kartı: son indirilen yarışma verisinden; dokununca Eğlence sekmesine gider
+function GununSorusu() {
+  const m = useMisafir();
+  const [soru, setSoru] = useState<string | null>(null);
+  const bugun = simdi(kutsalMi(m.veri)).tarih;
+  useEffect(() => {
+    if (!m.kod) return;
+    (async () => {
+      const y = await oku<YarismaVerisi | null>(`yr-veri-${m.kod}`, null);
+      const c = await oku<Cevaplar>(`yr-cevap-${m.kod}`, {});
+      const q = siradaki(acikSorular(m.veri, siraliSorular(m.veri, y), bugun), c);
+      setSoru(q ? q.soru : null);
+    })();
+  }, [m.kod, m.veri, bugun]);
+  if (!soru) return null;
+  return (
+    <Pressable onPress={() => router.push('/eglence')} accessibilityRole="button">
+      <Kart etiket="🧠 Günün sorusu · +10 puan" style={{ borderColor: R.gold, borderWidth: 2 }}>
+        <Text style={{ fontSize: 16, fontWeight: '600', color: R.navy, lineHeight: 22 }}>{soru}</Text>
+        <Text style={{ color: R.altinYazi, fontWeight: '700' }}>Cevapla →</Text>
+      </Kart>
+    </Pressable>
   );
 }

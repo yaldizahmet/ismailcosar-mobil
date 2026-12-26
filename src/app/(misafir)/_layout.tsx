@@ -1,7 +1,7 @@
 import Tabs from 'expo-router/js-tabs';
 import { Redirect } from 'expo-router';
 import { Text } from 'react-native';
-import { useMisafir } from '../../lib/misafir';
+import { kutsalMi, useMisafir } from '../../lib/misafir';
 import { R } from '../../lib/tema';
 
 const ikon = (e: string) => ({ focused }: { focused: boolean }) => <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.55 }}>{e}</Text>;
@@ -9,6 +9,7 @@ const ikon = (e: string) => ({ focused }: { focused: boolean }) => <Text style={
 export default function MisafirDuzen() {
   const m = useMisafir();
   if (m.hazir && !m.kod) return <Redirect href="/giris" />;
+  const kutsal = kutsalMi(m.veri);
   const okunmamis = (m.veri?.duyurular || []).filter((d) => d.onemli).length;
   return (
     <Tabs screenOptions={{
@@ -16,12 +17,14 @@ export default function MisafirDuzen() {
       tabBarActiveTintColor: R.navy,
       tabBarInactiveTintColor: R.soluk,
       tabBarStyle: { backgroundColor: R.beyaz, borderTopColor: R.cizgi, height: 64, paddingBottom: 8, paddingTop: 6 },
-      tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+      tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
     }}>
       <Tabs.Screen name="bugun" options={{ title: 'Bugün', tabBarIcon: ikon('🏠') }} />
-      <Tabs.Screen name="biletler" options={{ title: 'Biletlerim', tabBarIcon: ikon('🎫') }} />
-      <Tabs.Screen name="duyurular" options={{ title: 'Duyurular', tabBarIcon: ikon('📣'), tabBarBadge: okunmamis || undefined }} />
-      <Tabs.Screen name="vakitler" options={{ title: 'Vakitler', tabBarIcon: ikon('🕌') }} />
+      <Tabs.Screen name="biletler" options={{ title: 'Bilet', tabBarIcon: ikon('🎫') }} />
+      <Tabs.Screen name="duyurular" options={{ title: 'Duyuru', tabBarIcon: ikon('📣'), tabBarBadge: okunmamis || undefined }} />
+      <Tabs.Screen name="rehber" options={{ title: 'Rehber', tabBarIcon: ikon(kutsal ? '🕋' : '🧭') }} />
+      <Tabs.Screen name="eglence" options={{ title: 'Yarışma', tabBarIcon: ikon('🧠') }} />
+      <Tabs.Screen name="vakitler" options={{ title: 'Vakit', tabBarIcon: ikon('🕌'), href: kutsal ? undefined : null }} />
       <Tabs.Screen name="acil" options={{ title: 'Acil', tabBarIcon: ikon('🆘') }} />
     </Tabs>
   );
