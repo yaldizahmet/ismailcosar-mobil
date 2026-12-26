@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "İsmail Coşar Turizm",
-    "slug": "ismailcosar-mobil",
+    "slug": "ismailcosar",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -63,6 +63,12 @@
     ],
     "experiments": {
       "typedRoutes": false
+    },
+    "owner": "ismailcosar",
+    "extra": {
+      "eas": {
+        "projectId": "6ec47589-da5c-4205-b2d6-33929a14a6f0"
+      }
     }
   }
 }
