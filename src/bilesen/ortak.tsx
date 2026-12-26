@@ -3,12 +3,20 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { golge, R } from '../lib/tema';
 
-export function Ekran({ baslik, alt, children, yenile, yenileniyor }: { baslik: string; alt?: string; children: React.ReactNode; yenile?: () => void; yenileniyor?: boolean }) {
+export function Ekran({ baslik, alt, children, yenile, yenileniyor, geri, sag }: { baslik: string; alt?: string; children: React.ReactNode; yenile?: () => void; yenileniyor?: boolean; geri?: () => void; sag?: React.ReactNode }) {
   const i = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: R.krem }}>
       <View style={[s.bas, { paddingTop: i.top + 14 }]}>
-        <Text style={s.basYazi} accessibilityRole="header">{baslik}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {geri ? (
+            <Pressable onPress={geri} accessibilityRole="button" accessibilityLabel="Geri" hitSlop={10} style={{ paddingRight: 4 }}>
+              <Text style={{ color: R.goldl, fontSize: 26, fontWeight: '700' }}>‹</Text>
+            </Pressable>
+          ) : null}
+          <Text style={[s.basYazi, { flex: 1 }]} accessibilityRole="header" numberOfLines={2}>{baslik}</Text>
+          {sag}
+        </View>
         {alt ? <Text style={s.basAlt}>{alt}</Text> : null}
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32, gap: 12 }}>
