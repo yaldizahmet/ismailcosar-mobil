@@ -18,7 +18,7 @@ export const TUR_TURLERI: Record<string, string> = { umre: 'Umre', hac: 'Hac', k
 
 export type Rol = 'admin' | 'rehber';
 export type Basvuru = { id: number; created_at: string; form: string | null; program: string | null; ad_soyad: string | null; telefon: string | null; eposta: string | null; hizmet: string | null; kisi_sayisi: string | null; mesaj: string | null; veri: Record<string, string> | null; durum: string };
-export type GrupKayit = { id: string; kod: string; ad: string; baslangic: string; bitis: string; rehber_ad: string | null; rehber_tel: string | null; oteller: { ad?: string; sehir?: string; giris?: string; cikis?: string }[] | null; program: unknown[] | null; aktif: boolean; tur_turu: string; yarisma_konusu: string | null };
+export type GrupKayit = { id: string; kod: string; ad: string; baslangic: string; bitis: string; rehber_ad: string | null; rehber_tel: string | null; oteller: (Partial<OtelForm> & { ad?: string })[] | null; program: Partial<ProgSatir>[] | null; aktif: boolean; tur_turu: string; yarisma_konusu: string | null; acil_tel?: string | null; inis_sehri?: string | null; donus_sehri?: string | null; yorum_link?: string | null; olusturma?: string };
 export type Katilimci = { id: number; kafile_id: string; musteri_id: string | null; odalar: Record<string, string | { no?: string; tip?: string }> | null; veli_id: number | null; kullanici_adi: string | null; son_giris: string | null };
 export type Musteri = { id: string; ad: string; telefon: string | null; dogum_tarihi: string | null; ileti_izni: boolean | null };
 export type GrupDuyuru = { id: number; kafile_id: string; baslik: string | null; metin: string; onemli: boolean; yazan: string | null; olusturma: string; bildirim: boolean | null; bildirim_sonuc: { toplam?: number; gonderilen?: number; hatali?: number } | null };
@@ -103,3 +103,93 @@ export async function al<T>(q: PromiseLike<{ data: T | null; error: { message: s
   if (error) throw new Error(error.message);
   return (data ?? ([] as unknown)) as T;
 }
+
+// ── Web panelinden aynen taşınan yardımcılar ──
+export const yeniKimlik = () => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => ((Math.random() * 16) | 0).toString(16));
+const KOD_HARF = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export function kafileKodUret(ad: string) {
+  const tr: Record<string, string> = { Ç: 'C', Ğ: 'G', İ: 'I', I: 'I', Ö: 'O', Ş: 'S', Ü: 'U' };
+  let on = String(ad || '').toLocaleUpperCase('tr').replace(/[ÇĞİIÖŞÜ]/g, (c) => tr[c]).replace(/[^A-Z]/g, ' ').trim().split(/\s+/)[0] || 'GRUP';
+  on = on.slice(0, 8);
+  return on + '-' + Array.from({ length: 5 }, () => KOD_HARF[Math.floor(Math.random() * KOD_HARF.length)]).join('');
+}
+export function tabloOku(metin: string): string[][] {
+  const satirlar: string[][] = []; let satir: string[] = [], hucre = '', tirnak = false;
+  const ayir = metin.includes('\t') ? '\t' : ';';
+  for (let i = 0; i < metin.length; i++) {
+    const c = metin[i];
+    if (tirnak) {
+      if (c === '"' && metin[i + 1] === '"') { hucre += '"'; i++; } else if (c === '"') tirnak = false; else hucre += c;
+    } else if (c === '"' && hucre === '') tirnak = true;
+    else if (c === ayir) { satir.push(hucre); hucre = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && metin[i + 1] === '\n') i++; satir.push(hucre); satirlar.push(satir); satir = []; hucre = ''; }
+    else hucre += c;
+  }
+  if (hucre !== '' || satir.length) { satir.push(hucre); satirlar.push(satir); }
+  return satirlar.map((s) => s.map((x) => x.replace(/\s+/g, ' ').trim())).filter((s) => s.some(Boolean));
+}
+export function tarihOkuGenel(s: string) {
+  s = String(s || '').trim(); let m: RegExpMatchArray | null, g: number, a: number, y: number;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) { y = +m[1]; a = +m[2]; g = +m[3]; }
+  else if ((m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})$/))) { g = +m[1]; a = +m[2]; y = +m[3]; if (m[3].length === 2) y += 2000; }
+  else return '';
+  const t = new Date(Date.UTC(y, a - 1, g));
+  return t.getUTCMonth() === a - 1 && t.getUTCDate() === g && y > 2000 ? `${y}-${String(a).padStart(2, '0')}-${String(g).padStart(2, '0')}` : '';
+}
+export function buyukHarfDuzelt(t: string) {
+  t = String(t || ''); const tr = /[ÇĞİÖŞÜçğıöşü]/.test(t);
+  return (tr ? t.toLocaleLowerCase('tr') : t.toLowerCase()).replace(/(^|[\s\-/(])(\S)/g, (_m, a, b) => a + (tr ? b.toLocaleUpperCase('tr') : b.toUpperCase()));
+}
+export type ProgSatir = { tarih: string; saat: string; baslik: string; yer: string; konum: string };
+// Transfer listesi: her satırda tarih ve saat aranır; kalan yazılar sırayla "nereden → nereye"
+export function programYapistir(metin: string): ProgSatir[] {
+  const yeni: ProgSatir[] = [];
+  tabloOku(metin || '').forEach((h) => {
+    let tarih = '', saat = ''; const yazi: string[] = [];
+    h.forEach((x) => {
+      if (!tarih && tarihOkuGenel(x)) { tarih = tarihOkuGenel(x); return; }
+      const sa = x.match(/^(\d{1,2})[:.](\d{2})$/); if (!saat && sa && +sa[1] < 24) { saat = sa[1].padStart(2, '0') + ':' + sa[2]; return; }
+      if (!x || /^\d+$/.test(x) || /^(BUS|OTOBUS|OTOBÜS|VAN|ARAC|ARAÇ|MINIBUS|MİNİBÜS|TREN|TRAIN)$/i.test(x)) return;
+      yazi.push(x);
+    });
+    if (!tarih || !yazi.length) return;
+    const nereye = yazi[yazi.length - 1], nereden = yazi.length > 1 ? yazi[yazi.length - 2] : '';
+    yeni.push({ tarih, saat, baslik: '🚌 ' + buyukHarfDuzelt(nereye), yer: buyukHarfDuzelt(nereden), konum: '' });
+  });
+  return yeni;
+}
+export type OtelForm = { sehir: string; ad: string; adres: string; adres_ar: string; tel: string; konum: string; giris?: string; cikis?: string; lat?: number; lng?: number };
+export function otelKoordinat(o: { lat?: unknown; lng?: unknown } | null | undefined) {
+  const a = Number(o && o.lat), b = Number(o && o.lng);
+  return o && o.lat != null && o.lat !== '' && isFinite(a) && isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180 && !(a === 0 && b === 0) ? { lat: a, lng: b } : null;
+}
+export function koordinatOku(s: string) { const m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(String(s || '')); return m ? otelKoordinat({ lat: +m[1], lng: +m[2] }) : null; }
+// Kaydetmeden önce: koordinatı olmayan oteller için konum bağlantısından enlem/boylam bul (web ile aynı sunucu fonksiyonu)
+export async function otelKonumlariCoz(oteller: OtelForm[]) {
+  const sorun: string[] = [];
+  for (const o of oteller) {
+    if (otelKoordinat(o) || !o.konum) continue;
+    const k = koordinatOku(o.konum);
+    if (k) { o.lat = k.lat; o.lng = k.lng; continue; }
+    if (!/^https:\/\//.test(o.konum)) { sorun.push(o.ad); continue; }
+    try {
+      const { data, error } = await sb.functions.invoke('konum-bul', { body: { islem: 'link', url: o.konum } });
+      const kk = !error && data && otelKoordinat(data);
+      if (kk) { o.lat = kk.lat; o.lng = kk.lng; } else sorun.push(o.ad);
+    } catch { sorun.push(o.ad); }
+  }
+  return sorun;
+}
+export const geceSayisi = (g?: string, c?: string) => { if (!g || !c) return null; const n = Math.round((Date.parse(c + 'T12:00:00Z') - Date.parse(g + 'T12:00:00Z')) / 86400000); return n > 0 ? n : null; };
+export const YARISMA_KONULARI: Record<string, string> = { umre: 'Umre', hac: 'Hac', balkan: 'Balkan', ozbekistan: 'Özbekistan' };
+export const YORUM_KATEGORI: Record<string, string> = { umre: 'Umre', hac: 'Hac', kultur: 'Kültür turu', genel: 'Genel' };
+// Sitede görünen isim: soyadının ilk harfi hariç yıldız (veritabanındaki ad_maskele ile aynı kural)
+export function adMaskele(ad?: string | null) {
+  const t = String(ad || '').trim().replace(/\s+/g, ' ');
+  const i = t.lastIndexOf(' ');
+  if (i < 0) return t;
+  const soy = Array.from(t.slice(i + 1));
+  return t.slice(0, i) + ' ' + soy[0] + '*'.repeat(soy.length - 1);
+}
+export const turPaylasimLinki = (id: string, kaynak?: string) => 'https://ismailcosarturizm.com.tr/t/' + encodeURIComponent(id) + '.html' + (kaynak ? '?utm_source=' + kaynak : '');
+export const turTarihYaz = (t?: string | null) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(t || '')); return m ? m[3] + '.' + m[2] + '.' + m[1] : String(t || ''); };

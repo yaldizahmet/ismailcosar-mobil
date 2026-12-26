@@ -29,7 +29,8 @@ export default function Gruplar() {
   const admin = o.rol === 'admin';
 
   return (
-    <Ekran baslik={admin ? 'Gruplar' : 'Gruplarım'} alt={admin ? 'Misafir uygulaması grupları' : 'Size atanan gruplar'} yenile={yenile} yenileniyor={yukleniyor}>
+    <Ekran baslik={admin ? 'Gruplar' : 'Gruplarım'} alt={admin ? 'Misafir uygulaması grupları' : 'Size atanan gruplar'} yenile={yenile} yenileniyor={yukleniyor}
+      sag={admin ? <KucukDugme yazi="➕ Yeni" renk={R.gold} onPress={() => router.push('/yonetici/grup-duzenle')} /> : undefined}>
       <CipSirasi>
         <Cip yazi="Güncel" secili={filtre === 'aktif'} onPress={() => setFiltre('aktif')} />
         <Cip yazi="Geçmiş / pasif" secili={filtre === 'gecmis'} onPress={() => setFiltre('gecmis')} />
@@ -56,7 +57,7 @@ export default function Gruplar() {
           </Pressable>
         );
       })}
-      {admin ? <Text style={{ fontSize: 12.5, color: R.soluk, textAlign: 'center' }}>Yeni grup açma, program ve otel düzenleme şimdilik web panelinde.</Text> : null}
+      {admin && (veri?.gruplar || []).some((g) => g.yarisma_konusu) ? <KucukDugme yazi="🏆 Tüm grupların yarışma skorbordu" onPress={() => router.push('/yonetici/skorbord')} /> : null}
       <View style={{ height: 8 }} />
     </Ekran>
   );

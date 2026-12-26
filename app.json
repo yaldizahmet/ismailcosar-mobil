@@ -23,7 +23,8 @@
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "CAMERA"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -43,6 +44,20 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "Konumunuzu rehberinize göndermek ve kıble yönünü bulmak için kullanılır."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Bilet ve vizelerdeki QR kodu okumak için kamera kullanılır.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Bilet, vize ve tur fotoğraflarını seçmek için galeriye erişilir.",
+          "cameraPermission": "Bilet ve tur fotoğrafı çekmek için kamera kullanılır."
         }
       ]
     ],

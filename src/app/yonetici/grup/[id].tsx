@@ -2,11 +2,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Linking, Share, Text, TextInput, View } from 'react-native';
 import { Bos, Dugme, Ekran, Kart, s } from '../../../bilesen/ortak';
-import { Anahtar, Arama, Cip, CipSirasi, Hata, IletisimSirasi, KucukDugme, Rozet, Yukleniyor } from '../../../bilesen/yonetim';
+import { Anahtar, Cip, CipSirasi, Hata, IletisimSirasi, KucukDugme, Yukleniyor } from '../../../bilesen/yonetim';
+import { KatilimciPanel } from '../../../bilesen/KatilimciPanel';
 import { useOturum } from '../../../lib/oturum';
 import { R } from '../../../lib/tema';
 import {
-  al, Anket, bildir, GrupDuyuru, GrupKayit, hataYazi, Katilimci, KAFILE_URL, Musteri, odaYazi, onayla, onceYazi, paylasMetni, sb, trTarih, trZaman, TUR_TURLERI, useVeri,
+  al, Anket, bildir, GrupDuyuru, GrupKayit, hataYazi, KAFILE_URL, onayla, paylasMetni, sb, trTarih, trZaman, TUR_TURLERI, useVeri,
 } from '../../../lib/yonetim';
 
 type Sekme = 'ozet' | 'duyuru' | 'kisi' | 'anket' | 'yarisma';
@@ -29,11 +30,12 @@ export default function GrupDetay() {
     : [['ozet', 'Özet'], ['kisi', '👥 Katılımcılar']];
 
   return (
-    <Ekran baslik={g.ad} alt={`${TUR_TURLERI[g.tur_turu] || 'Umre'} · ${trTarih(g.baslangic)} – ${trTarih(g.bitis, true)}`} geri={geri}>
+    <Ekran baslik={g.ad} alt={`${TUR_TURLERI[g.tur_turu] || 'Umre'} · ${trTarih(g.baslangic)} – ${trTarih(g.bitis, true)}`} geri={geri}
+      sag={admin ? <KucukDugme yazi="✏️ Düzenle" onPress={() => router.push(`/yonetici/grup-duzenle?id=${g.id}`)} /> : undefined}>
       <CipSirasi>{sekmeler.map(([k, a]) => <Cip key={k} yazi={a} secili={sekme === k} onPress={() => setSekme(k)} />)}</CipSirasi>
       {sekme === 'ozet' ? <Ozet g={g} admin={admin} setG={setG} /> : null}
       {sekme === 'duyuru' ? <Duyurular g={g} /> : null}
-      {sekme === 'kisi' ? <Katilimcilar g={g} /> : null}
+      {sekme === 'kisi' ? <KatilimciPanel kafileId={g.id} /> : null}
       {sekme === 'anket' ? <AnketSonuc g={g} /> : null}
       {sekme === 'yarisma' ? <Yarisma g={g} /> : null}
     </Ekran>
@@ -81,7 +83,6 @@ function Ozet({ g, admin, setG }: { g: GrupKayit; admin: boolean; setG: (g: Grup
         {prog.length ? prog.slice().sort((a, b) => ((a.tarih || '') + (a.saat || '')).localeCompare((b.tarih || '') + (b.saat || ''))).map((p, i) => (
           <Text key={i} style={s.ikinci}><Text style={{ fontWeight: '700', color: R.navy }}>{p.tarih ? trTarih(p.tarih) : ''} {p.saat || ''}</Text>  {p.baslik}</Text>
         )) : <Text style={s.ikinci}>Program girilmemiş.</Text>}
-        {admin ? <Text style={{ fontSize: 12.5, color: R.soluk }}>Program, otel ve rehber düzenleme web panelinde.</Text> : null}
       </Kart>
     </>
   );
@@ -151,61 +152,6 @@ function Duyurular({ g }: { g: GrupKayit }) {
   );
 }
 
-type KisiV = { l: Katilimci[]; m: Record<string, Musteri> };
-function Katilimcilar({ g }: { g: GrupKayit }) {
-  const [ara, setAra] = useState('');
-  const [filtre, setFiltre] = useState<'hepsi' | 'girmedi' | 'girdi'>('hepsi');
-  const { veri, hata, yukleniyor, yenile } = useVeri<KisiV>(async () => {
-    const l = await al<Katilimci[]>(sb.from('kafile_katilimcilar').select('id,kafile_id,musteri_id,odalar,veli_id,kullanici_adi,son_giris').eq('kafile_id', g.id).order('id'));
-    const ids = Array.from(new Set(l.map((k) => k.musteri_id).filter(Boolean))) as string[];
-    const ml = ids.length ? await al<Musteri[]>(sb.from('musteriler').select('id,ad,telefon,dogum_tarihi,ileti_izni').in('id', ids)) : [];
-    const m: Record<string, Musteri> = {}; ml.forEach((x) => { m[x.id] = x; });
-    return { l, m };
-  }, [g.id]);
-  if (hata) return <Hata yazi={hata} tekrar={yenile} />;
-  if (!veri) return <Yukleniyor />;
-  const ad = (k: Katilimci) => (k.musteri_id && veri.m[k.musteri_id]?.ad) || '(adsız)';
-  const yetiskin = veri.l.filter((k) => k.veli_id == null), giren = yetiskin.filter((k) => k.son_giris).length;
-  const n = ara.trim().toLocaleLowerCase('tr');
-  const cocuklari = (k: Katilimci) => veri.l.filter((c) => c.veli_id === k.id);
-  const liste = yetiskin
-    .filter((k) => filtre === 'hepsi' || (filtre === 'girdi' ? !!k.son_giris : !k.son_giris))
-    .filter((k) => !n || [ad(k), k.kullanici_adi, veri.m[k.musteri_id || '']?.telefon, ...Object.values(k.odalar || {}).map((x) => odaYazi(x))].some((x) => (x || '').toLocaleLowerCase('tr').includes(n)))
-    .sort((a, b) => ad(a).localeCompare(ad(b), 'tr'));
-  return (
-    <>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <View style={{ flex: 1, backgroundColor: R.navy, borderRadius: 14, padding: 12 }}><Text style={{ color: R.goldp, fontSize: 12 }}>Toplam</Text><Text style={{ color: R.beyaz, fontSize: 24, fontWeight: '800' }}>{veri.l.length}</Text></View>
-        <View style={{ flex: 1, backgroundColor: R.navy, borderRadius: 14, padding: 12 }}><Text style={{ color: R.goldp, fontSize: 12 }}>Uygulamaya giren</Text><Text style={{ color: R.beyaz, fontSize: 24, fontWeight: '800' }}>{giren}/{yetiskin.length}</Text></View>
-      </View>
-      <CipSirasi>
-        <Cip yazi="Tümü" secili={filtre === 'hepsi'} onPress={() => setFiltre('hepsi')} />
-        <Cip yazi="Giriş yapmadı" secili={filtre === 'girmedi'} onPress={() => setFiltre('girmedi')} />
-        <Cip yazi="Giriş yaptı" secili={filtre === 'girdi'} onPress={() => setFiltre('girdi')} />
-      </CipSirasi>
-      <Arama deger={ara} degis={setAra} ipucu="İsim, oda no, telefon ara…" />
-      {yukleniyor && !veri.l.length ? <Yukleniyor /> : null}
-      {!liste.length ? <Bos yazi={veri.l.length ? 'Aramaya uyan kişi yok.' : 'Bu gruba henüz katılımcı eklenmemiş.'} /> : liste.map((k) => {
-        const m = veri.m[k.musteri_id || ''];
-        const cl = cocuklari(k);
-        return (
-          <Kart key={k.id}>
-            <View style={s.satir}>
-              <Text style={{ fontWeight: '800', fontSize: 16, color: R.navy, flex: 1 }}>{ad(k)}</Text>
-              <Rozet yazi={k.son_giris ? '✓ ' + onceYazi(k.son_giris) : 'girmedi'} renk={k.son_giris ? R.yesil : R.soluk} />
-            </View>
-            {Object.entries(k.odalar || {}).filter(([, v]) => odaYazi(v)).map(([o, v]) => <Text key={o} style={s.ikinci}>🛏 {o}: <Text style={{ fontWeight: '700' }}>{odaYazi(v)}</Text></Text>)}
-            {k.kullanici_adi ? <Text style={{ fontSize: 12.5, color: R.soluk }}>Kullanıcı adı: {k.kullanici_adi}</Text> : null}
-            {cl.length ? <Text style={s.ikinci}>👶 {cl.map(ad).join(', ')}</Text> : null}
-            <IletisimSirasi tel={m?.telefon} />
-          </Kart>
-        );
-      })}
-      <Text style={{ fontSize: 12.5, color: R.soluk, textAlign: 'center' }}>Kişi ekleme, Excel'den aktarma ve oda dağıtımı web panelinde.</Text>
-    </>
-  );
-}
-
 function AnketSonuc({ g }: { g: GrupKayit }) {
   const { veri, hata, yenile } = useVeri<Anket[]>(() => al<Anket[]>(sb.from('kafile_anketler').select('*').eq('kafile_id', g.id).order('olusturma', { ascending: false })), [g.id]);
   if (hata) return <Hata yazi={hata} tekrar={yenile} />;
@@ -223,6 +169,7 @@ function AnketSonuc({ g }: { g: GrupKayit }) {
             <View key={k} style={{ gap: 4, paddingVertical: 4 }}>
               <View style={s.satir}><Text style={s.govde}>{a}</Text><Text style={{ fontWeight: '800', color: R.navy }}><Text style={{ color: R.gold }}>{yildiz(o)}</Text>  {o.toFixed(1).replace('.', ',')}</Text></View>
               <View style={{ height: 8, backgroundColor: '#eef2f9', borderRadius: 4, overflow: 'hidden' }}><View style={{ width: `${(o / 5) * 100}%`, height: '100%', backgroundColor: R.gold }} /></View>
+              <Text style={{ fontSize: 12, color: R.soluk }}>{[5, 4, 3, 2, 1].map((p) => p + '★: ' + veri.filter((x) => x[k] === p).length).join(' · ')}</Text>
             </View>
           );
         })}
