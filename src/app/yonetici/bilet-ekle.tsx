@@ -1,16 +1,19 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as DocumentPicker from 'expo-document-picker';
+import { File } from 'expo-file-system';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { FAlan, FSaat, FSecim, FTarih, Ikili } from '../../bilesen/form';
 import { Dugme, Ekran, Kart, s } from '../../bilesen/ortak';
 import { Anahtar, Hata, KucukDugme, Yukleniyor } from '../../bilesen/yonetim';
-import { BILET_TURLERI, katilimciVerisi, KatVeri, kisaTarih } from '../../lib/katilimci';
+import { useBelgeIsci } from '../../bilesen/BelgeIsci';
+import { BILET_TURLERI, biletAdBul, biletKisiTahmin, katilimciVerisi, KatVeri, kisaTarih, kisiBiletUyar, OcrAd, ocrKisi, ocrTamAd } from '../../lib/katilimci';
 import { qrlarOku, resimSec } from '../../lib/medya';
 import { R } from '../../lib/tema';
 import { bildir, hataYazi, onayla, sb, useVeri } from '../../lib/yonetim';
 
-type Yeni = { dosya: string; resim: string | null; qr: string; qrlar: string[]; katId: string; herkes: boolean; qrOrtak?: boolean };
+type Yeni = { dosya: string; resim: string | null; qr: string; qrlar: string[]; katId: string; herkes: boolean; qrOrtak?: boolean; ocr?: OcrAd | null; ocrDenendi?: boolean };
 
 // Bilet / vize / giriş belgesi ekleme (web: biletPanelHtml + biletleriKaydet). QR, telefonun kendi okuyucusuyla resimden ya da kameradan okunur.
 export default function BiletEkle() {
@@ -27,10 +30,22 @@ export default function BiletEkle() {
   const [kamera, setKamera] = useState<number | null>(null);
   const [izin, izinIste] = useCameraPermissions();
   const [bekle, setBekle] = useState(false);
+  const [ilerleme, setIlerleme] = useState('');
+  const isci = useBelgeIsci();
   const geri = () => router.back();
   if (!v) return <Ekran baslik="Bilet ekle" geri={geri}>{hata ? <Hata yazi={hata} /> : <Yukleniyor />}</Ekran>;
   const etkinlikler = (v.k.program || []).filter((p) => p && p.baslik && p.tarih).slice().sort((a, b) => String(a.tarih).localeCompare(String(b.tarih)) || String(a.saat || '').localeCompare(String(b.saat || '')));
   const ad = (id: string) => v.liste.find((x) => String(x.kat.id) === id)?.m.ad;
+
+  // Birden çok belgede aynı çıkan QR kişiye özel değildir (vizelerdeki genel bağlantı) → kullanılmaz
+  function qrDuzenle(tum: Yeni[]) {
+    const say: Record<string, number> = {};
+    tum.forEach((b) => b.qrlar.forEach((q) => { say[q] = (say[q] || 0) + 1; }));
+    tum.forEach((b) => { if (!b.qrlar.length) return; const oz = b.qrlar.find((q) => say[q] === 1); if (oz) { b.qr = oz; b.qrOrtak = false; } else if (tur === 'vize') { b.qr = ''; b.qrOrtak = true; } });
+    return tum;
+  }
+  const kisiBul = (dosya: string, qr: string, ocr: OcrAd | null) => (v ? ocrKisi(v.liste, ocr) || biletKisiTahmin(v.liste, dosya, qr) : '');
+  const ocrCoz = (metin: string | null) => (v && metin ? biletAdBul(metin) || ocrTamAd(v.liste, metin) : null);
 
   async function resimEkle(kameradan: boolean) {
     try {
@@ -38,15 +53,41 @@ export default function BiletEkle() {
       if (!l.length) return;
       setOkunuyor(true);
       const yeni: Yeni[] = [];
-      for (const r of l) { const q = await qrlarOku(r.uri); yeni.push({ dosya: r.ad, resim: r.dataUrl, qr: q[0] || '', qrlar: q, katId: '', herkes: false }); }
-      // Birden çok belgede aynı çıkan QR kişiye özel değildir (vizelerdeki genel bağlantı) → kullanılmaz
-      const tum = [...yb, ...yeni], say: Record<string, number> = {};
-      tum.forEach((b) => b.qrlar.forEach((q) => { say[q] = (say[q] || 0) + 1; }));
-      tum.forEach((b) => { if (!b.qrlar.length) return; const oz = b.qrlar.find((q) => say[q] === 1); if (oz) { b.qr = oz; b.qrOrtak = false; } else if (tur === 'vize') { b.qr = ''; b.qrOrtak = true; } });
-      setYb(tum);
+      for (const [i, r] of l.entries()) {
+        setIlerleme(`Resim ${i + 1} / ${l.length}: QR ve isim okunuyor…`);
+        let q = await qrlarOku(r.uri), ocr: OcrAd | null = null, denendi = false;
+        try { // telefonun okuyucusu bulamazsa web ile aynı QR okuyucu; ayrıca belgedeki isim (OCR)
+          const s = await isci.calistir<{ qrlar: string[]; metin: string | null }>('resimOku', { dataUrl: r.dataUrl, qr: !q.length, ocr: true });
+          if (!q.length) q = s.qrlar; ocr = ocrCoz(s.metin); denendi = s.metin != null;
+        } catch {}
+        yeni.push({ dosya: r.ad, resim: r.dataUrl, qr: q[0] || '', qrlar: q, katId: kisiBul(r.ad, q[0] || '', ocr), herkes: false, ocr, ocrDenendi: denendi });
+      }
+      setYb(qrDuzenle([...yb, ...yeni]));
     } catch (e) { bildir(hataYazi(e)); }
-    setOkunuyor(false);
+    setOkunuyor(false); setIlerleme('');
   }
+  // PDF: her sayfa ayrı belge (herkesin vizesi tek PDF'teyse o dosyayı seçmek yeterli)
+  async function pdfEkle() {
+    try {
+      const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', multiple: true, copyToCacheDirectory: true });
+      if (r.canceled) return;
+      setOkunuyor(true);
+      const yeni: Yeni[] = [];
+      for (const a of r.assets) {
+        setIlerleme(`${a.name} açılıyor…`);
+        const b64 = await new File(a.uri).base64();
+        const s = await isci.calistir<{ sayfalar: { resim: string; qrlar: string[]; metin: string | null }[]; toplam: number }>('pdfSayfalari', { b64, ocr: true }, (m) => setIlerleme(`${a.name}: ${m}`));
+        s.sayfalar.forEach((p, i) => {
+          const ocr = ocrCoz(p.metin), ad = `${a.name} · sayfa ${i + 1}`;
+          yeni.push({ dosya: ad, resim: p.resim, qr: p.qrlar[0] || '', qrlar: p.qrlar, katId: kisiBul(ad, p.qrlar[0] || '', ocr), herkes: false, ocr, ocrDenendi: p.metin != null });
+        });
+        if (s.toplam > 80) bildir(`${a.name}: PDF'in ilk 80 sayfası alındı.`);
+      }
+      setYb(qrDuzenle([...yb, ...yeni]));
+    } catch (e) { bildir(hataYazi(e)); }
+    setOkunuyor(false); setIlerleme('');
+  }
+  const uyusmaz = (b: Yeni) => { if (b.herkes || !b.ocr || !b.katId || !v) return false; const x = v.liste.find((y) => String(y.kat.id) === b.katId); return !!x && !kisiBiletUyar(x, b.ocr); };
   const d = (i: number, a: Partial<Yeni>) => setYb(yb.map((b, j) => (j === i ? { ...b, ...a } : b)));
 
   async function kaydet() {
@@ -60,6 +101,8 @@ export default function BiletEkle() {
     if (!bas && !tarih) { bildir('Başlık ya da tarih yazın (ör. Haremeyn treni · 17 Aralık).'); return; }
     const kb = v.k.baslangic, kbi = v.k.bitis || v.k.baslangic;
     if (tur !== 'vize' && tarih && kb && (tarih < kb || tarih > kbi) && !(await onayla('Tarih uyarısı', `Bilet tarihi (${kisaTarih(tarih)} ${tarih.slice(0, 4)}) grubun tarihleri dışında (${kisaTarih(kb)} – ${kisaTarih(kbi)} ${kbi.slice(0, 4)}). Yıl ya da gün yanlış olabilir. Yine de kaydedilsin mi?`, 'Kaydet'))) return;
+    const uy = yb.filter(uyusmaz);
+    if (uy.length && !(await onayla('İsim uyuşmuyor', uy.map((b) => `⚠️ Belgede ${b.ocr?.yazi} yazıyor, seçilen kişi: ${ad(b.katId)}`).join('\n') + '\n\nYine de kaydedilsin mi?', 'Kaydet'))) return;
     const eskiVize = tur === 'vize' ? v.biletler.filter((b) => b.tur === 'vize' && yb.some((y) => hedefler(y).includes(b.katilimci_id))) : [];
     if (eskiVize.length && !(await onayla('Vize değişecek', `${new Set(eskiVize.map((b) => b.katilimci_id)).size} kişinin daha önce yüklenmiş vizesi yenisiyle değiştirilecek.`, 'Devam'))) return;
     const et = etkinlik !== '' ? etkinlikler[+etkinlik] : null;
@@ -78,6 +121,7 @@ export default function BiletEkle() {
 
   return (
     <Ekran baslik="Bilet / vize ekle" alt={v.k.ad} geri={geri}>
+      {isci.eleman}
       <Kart>
         <FSecim etiket="Tür" deger={tur} degis={setTur} secenekler={Object.entries(BILET_TURLERI) as [string, string][]} />
         <FAlan etiket="Başlık" value={baslik} onChangeText={setBaslik} placeholder="Haremeyn treni · Mekke → Medine" />
@@ -97,18 +141,23 @@ export default function BiletEkle() {
         ) : null}
       </Kart>
       <Kart etiket="Belgeler">
-        <Text style={s.ikinci}>Bilet ekran görüntülerini ya da fotoğrafını seçin (birden çok seçebilirsiniz). QR kod otomatik okunur; okunamazsa “QR okut” ile kamerayı tutun. Kişiyi seçip kaydedin. PDF ve isimden kişi tanıma web panelinde.</Text>
+        <Text style={s.ikinci}>Bilet ekran görüntülerini, fotoğrafını ya da PDF dosyasını seçin (birden çok seçebilirsiniz). PDF'teki her sayfa ayrı belge sayılır. QR kod ve belgedeki isim otomatik okunur, kişi kendiliğinden seçilir; kontrol edip kaydedin. Belgeler telefonda okunur, hiçbir yere gönderilmez.</Text>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           <KucukDugme yazi="🖼️ Galeriden seç" renk={R.navy} onPress={() => resimEkle(false)} yukleniyor={okunuyor} />
+          <KucukDugme yazi="📄 PDF seç" renk={R.navy} onPress={pdfEkle} />
           <KucukDugme yazi="📷 Fotoğraf çek" onPress={() => resimEkle(true)} />
           <KucukDugme yazi="🔳 Yalnız QR okut" onPress={() => { setYb([...yb, { dosya: 'QR', resim: null, qr: '', qrlar: [], katId: '', herkes: false }]); kameraAc(yb.length); }} />
         </View>
+        {ilerleme ? <Text style={{ color: R.altinYazi, fontWeight: '600' }}>⏳ {ilerleme}</Text> : null}
         {yb.map((b, i) => (
           <View key={i} style={{ flexDirection: 'row', gap: 10, borderWidth: 1, borderColor: R.cizgi, borderRadius: 12, padding: 10, backgroundColor: R.beyaz }}>
             {b.resim ? <Image source={{ uri: b.resim }} style={{ width: 60, height: 82, borderRadius: 6, borderWidth: 1, borderColor: R.cizgi }} /> : <View style={{ width: 60, height: 82, borderRadius: 6, backgroundColor: R.krem, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 26 }}>🔳</Text></View>}
             <View style={{ flex: 1, gap: 6 }}>
               <Text style={{ fontSize: 12.5, color: b.qr ? R.yesil : R.soluk, fontWeight: '600' }}>{b.qr ? '✓ QR kod okundu' : b.qrOrtak ? 'ℹ️ QR herkeste aynı; misafire resim gösterilecek' : 'QR okunamadı — misafire resim gösterilecek'}</Text>
-              <Pressable onPress={() => !b.herkes && setKisiSec(kisiSec === i ? null : i)} style={{ borderWidth: 1.5, borderColor: b.katId || b.herkes ? R.gold : R.kirmizi, borderRadius: 10, padding: 8, opacity: b.herkes ? 0.5 : 1 }}>
+              <Text style={{ fontSize: 11.5, color: R.soluk }} numberOfLines={1}>{b.dosya}</Text>
+              {b.ocr ? <Text style={{ fontSize: 12.5, color: R.yazi2 }}>📝 Belgede yazan isim: <Text style={{ fontWeight: '700' }}>{b.ocr.yazi}</Text></Text> : b.ocrDenendi ? <Text style={{ fontSize: 12.5, color: R.soluk }}>Belgede isim okunamadı — kişiyi kontrol ederek seçin</Text> : null}
+              {uyusmaz(b) ? <Text style={{ fontSize: 12.5, color: R.kirmizi, fontWeight: '700' }}>⚠️ Seçilen kişi biletteki isimle uyuşmuyor</Text> : null}
+              <Pressable onPress={() => !b.herkes && setKisiSec(kisiSec === i ? null : i)} style={{ borderWidth: 1.5, borderColor: uyusmaz(b) ? R.kirmizi : b.katId || b.herkes ? R.gold : R.kirmizi, borderRadius: 10, padding: 8, opacity: b.herkes ? 0.5 : 1 }}>
                 <Text style={{ color: R.navy, fontWeight: '700' }}>{b.herkes ? `👥 Herkes (${v.liste.length})` : ad(b.katId) || '— Kişi seçin —'}</Text>
               </Pressable>
               {kisiSec === i ? (
@@ -124,6 +173,10 @@ export default function BiletEkle() {
             </View>
           </View>
         ))}
+      </Kart>
+      <Kart etiket="✈️ Uçak rezervasyonu (grup PNR'ı)">
+        <Text style={s.ikinci}>Havayolu sisteminden alınan rezervasyon PDF'inden PNR, uçuşlar ve her yolcunun bilet numarası okunur; isimler gruptaki kişilerle eşleştirilir. PDF'in kendisi kaydedilmez.</Text>
+        <KucukDugme yazi="📄 Rezervasyon PDF'ini oku" renk={R.navy} onPress={() => router.push(`/yonetici/rez-oku?kafile=${kafile}`)} />
       </Kart>
       {yb.length ? <Dugme yazi={`💾 ${yb.length} bileti kaydet`} onPress={kaydet} yukleniyor={bekle} /> : null}
       <Modal visible={kamera != null} animationType="slide" onRequestClose={() => setKamera(null)}>

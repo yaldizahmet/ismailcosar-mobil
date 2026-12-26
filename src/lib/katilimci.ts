@@ -224,3 +224,68 @@ export async function katilimciVerisi(kafileId: string) {
   return { k: g, liste, musteriler, biletler: (bil || []) as BiletKayit[] };
 }
 export type KatVeri = Awaited<ReturnType<typeof katilimciVerisi>>;
+
+// ── Biletteki isimden kişi bulma (web: biletAdBul / kisiBiletUyar / ocrTamAd / ocrKisi / biletKisiTahmin) ──
+export type OcrAd = { soyad: string; ad: string; yazi: string };
+export const harfSade = (s?: string | null) => String(s || '').toLocaleLowerCase('tr').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim();
+// "ÇELİK/NİHAT", "YILMAZ / AYSE NUR MRS" → { soyad, ad, yazi }
+export function biletAdBul(metin?: string | null): OcrAd | null {
+  const m = String(metin || '').toLocaleUpperCase('tr').match(/([A-ZÇĞİÖŞÜ]{2,}(?:[ -][A-ZÇĞİÖŞÜ]{2,})?)\s*\/\s*([A-ZÇĞİÖŞÜ]{2,}(?: [A-ZÇĞİÖŞÜ]{2,}){0,2})/);
+  if (!m) return null;
+  const ad = m[2].replace(/\s+(MR|MRS|MS|MISS|MSTR|CHD|INF)$/, '');
+  return { soyad: harfSade(m[1]), ad: harfSade(ad), yazi: m[1] + '/' + ad };
+}
+export function kisiBiletUyar(x: Kisi, o: OcrAd) {
+  const p = harfSade(x.m.ad).split(' '), soyad = p[p.length - 1], ad = p.slice(0, -1).join(' ');
+  return !!soyad && soyad === o.soyad.split(' ').pop() && !!ad && (o.ad.startsWith(ad.split(' ')[0]) || ad.startsWith(o.ad.split(' ')[0]));
+}
+export function ocrTamAd(liste: Kisi[], metin?: string | null): OcrAd | null {
+  const kel = ' ' + harfSade(metin) + ' ';
+  const a = liste.filter((x) => { const p = harfSade(x.m.ad).split(' ').filter((w) => w.length > 1); return p.length > 1 && p.every((w) => kel.includes(' ' + w + ' ')); });
+  if (a.length !== 1) return null;
+  const p = harfSade(a[0].m.ad).split(' ');
+  return { soyad: p[p.length - 1], ad: p.slice(0, -1).join(' '), yazi: String(a[0].m.ad).toLocaleUpperCase('tr') };
+}
+export function ocrKisi(liste: Kisi[], o: OcrAd | null) { if (!o) return ''; const a = liste.filter((x) => kisiBiletUyar(x, o)); return a.length === 1 ? String(a[0].kat.id) : ''; }
+export function biletKisiTahmin(liste: Kisi[], dosya: string, qr: string) {
+  const n = (s: string) => adNorm(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, ' ').trim();
+  const hedef = ' ' + n(dosya.replace(/\.[a-z0-9]+$/i, '')) + ' ' + n(qr) + ' ';
+  const ad = liste.filter((x) => { const p = n(x.m.ad).split(' ').filter((w) => w.length > 1); return p.length > 1 && p.every((w) => hedef.includes(' ' + w + ' ')); });
+  return ad.length === 1 ? String(ad[0].kat.id) : '';
+}
+
+// ── Uçak rezervasyon PDF'i (grup PNR'ı) — web: rezCoz / rezEslestir ──
+export type Ucus = { no: string; nereden: string; nk: string; nereye: string; vk: string; tarih: string; saat: string };
+export type RezYolcu = { ad: string[]; bilet: string; kuponlar: { nk: string; vk: string; tarih: string }[]; katId: number | null };
+export type Rez = { pnr: string; ucuslar: Ucus[]; yolcular: RezYolcu[]; eskiSil?: boolean };
+export function rezCoz(satirlar: string[]): Rez {
+  const metin = satirlar.join('\n'), pm = metin.match(/PNR\s*:\s*([A-Z0-9]{5,7})\b/), ucuslar: Ucus[] = [], yolcular: RezYolcu[] = [];
+  satirlar.forEach((l) => {
+    const m = l.match(/\b([A-Z0-9]{2}\d{2,4})\s+(.+?)\s*\(([A-Z]{3})\)\s+(.+?)\s*\(([A-Z]{3})\)\s+[A-Z]\s+(\d{2})\/(\d{2})\/(\d{4})\s+\S+\s+(\d{1,2}:\d{2})/);
+    if (m && !ucuslar.some((f) => f.no === m[1] && f.nk === m[3])) ucuslar.push({ no: m[1], nereden: m[2].trim(), nk: m[3], nereye: m[4].trim(), vk: m[5], tarih: `${m[8]}-${m[7]}-${m[6]}`, saat: m[9].padStart(5, '0') });
+  });
+  let bas = satirlar.findIndex((l) => /PNR\s+Biletleri/i.test(l)); if (bas < 0) bas = 0;
+  const dur = ['SOYAD', 'İSİM', 'ISIM', 'UÇUŞLAR', 'UCUSLAR', 'SOYAD/İSİM', 'PNR', 'BILETLERI', 'BİLETLERİ', 'TKNE'];
+  let bekleyen: string[] = [], cur: RezYolcu | null = null;
+  for (const l of satirlar.slice(bas + 1)) {
+    if (/SSR|Transfer|Seçenekleri/i.test(l) && yolcular.length) break;
+    const m = l.match(/([A-Z]{3})-([A-Z]{3})\s+(\d{2})\/(\d{2})\/(\d{4}).*?TKNE\s+(\d{3})\s?(\d{10})C(\d)/);
+    const onu = (m ? l.slice(0, m.index) : l).split(/\s+/).filter((w) => /^[A-ZÇĞİÖŞÜ]{2,}$/.test(w) && !dur.includes(w));
+    if (!m) { bekleyen = bekleyen.concat(onu); continue; }
+    const ad = bekleyen.concat(onu); bekleyen = [];
+    const no = m[6] + '-' + m[7], kupon = { nk: m[1], vk: m[2], tarih: `${m[5]}-${m[4]}-${m[3]}` };
+    if (cur && cur.bilet === no) { cur.ad = cur.ad.concat(ad); cur.kuponlar.push(kupon); }
+    else yolcular.push((cur = { ad, bilet: no, kuponlar: [kupon], katId: null }));
+  }
+  if (cur && bekleyen.length && !yolcular.length) (cur as RezYolcu).ad = (cur as RezYolcu).ad.concat(bekleyen);
+  return { pnr: pm ? pm[1] : '', ucuslar, yolcular };
+}
+export function rezEslestir(liste: Kisi[], r: Rez) {
+  r.yolcular.forEach((y) => {
+    const ys = y.ad.map((w) => harfSade(w)).join(' ').split(' ').filter(Boolean);
+    const a = liste.filter((x) => { const k = harfSade(x.m.ad).split(' ').filter(Boolean); return k.length && k.length === ys.length && k.every((w) => ys.includes(w)); });
+    const b = a.length ? a : liste.filter((x) => { const k = harfSade(x.m.ad).split(' ').filter(Boolean); return k.length > 1 && k.every((w) => ys.includes(w)); });
+    y.katId = b.length === 1 ? b[0].kat.id : null;
+  });
+  return r;
+}
