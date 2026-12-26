@@ -1,0 +1,40 @@
+// Web misafir uygulamasının kullandığı aynı Supabase fonksiyonları (yalnız okuma / misafir girişi).
+// Bu dosya web uygulamasının veritabanı sözleşmesini değiştirmez; yeni bir şey eklenirse yalnız EKLEME yapılır.
+export const SB_URL = 'https://wpkjxwbvewwgdclbsdya.supabase.co';
+export const SB_KEY = 'sb_publishable_bEXKjIeKKN4JrMkOPy3LQg_ZuSlEQNK';
+
+export type ProgramMaddesi = { tarih: string; saat?: string; baslik: string; yer?: string; konum?: string };
+export type Otel = { ad: string; sehir?: string; giris?: string; cikis?: string; tel?: string; adres?: string; adres_ar?: string; konum?: string; lat?: number; lng?: number };
+export type Duyuru = { id: number; baslik: string; metin: string; onemli: boolean; yazan?: string; olusturma: string };
+export type Kafile = {
+  kod: string; ad: string; tur_turu: string; acil_tel: string | null; baslangic: string; bitis: string;
+  rehber_ad: string | null; rehber_tel: string | null; oteller: Otel[] | null; program: ProgramMaddesi[] | null;
+  yorum_link: string | null; duyurular: Duyuru[];
+};
+export type Bilet = { id: number; tur: string; baslik: string; tarih: string | null; saat: string | null; qr: string | null; resim: string | null; etkinlik: string | null };
+export type OdaBilgisi = string | { no?: string; tip?: string };
+export type Kisi = { erisim: string; ad: string; cocuk: boolean; odalar: Record<string, OdaBilgisi>; ekleyebilir: boolean; biletler: Bilet[] };
+export type GirisSonucu = { kod?: string; erisim?: string; ad?: string; hata?: 'yanlis' | 'bekle' | 'oda' | 'izin' | string };
+
+export async function rpc<T>(ad: string, govde: Record<string, unknown>): Promise<T> {
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${ad}`, {
+    method: 'POST',
+    headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(govde),
+  });
+  if (!r.ok) throw new Error(`sunucu ${r.status}`);
+  return (await r.json()) as T;
+}
+
+export const kafileGetir = (kod: string) => rpc<Kafile | null>('kafile_getir', { p_kod: kod });
+export const girisKodsuz = (kullanici: string, sifre: string) => rpc<GirisSonucu>('misafir_giris_kodsuz', { p_kullanici: kullanici, p_sifre: sifre });
+export const misafirEkle = (kod: string, kullanici: string, sifre: string, erisim: string[]) =>
+  rpc<GirisSonucu>('misafir_ekle', { p_kod: kod, p_kullanici: kullanici, p_sifre: sifre, p_erisim: erisim });
+export const biletlerim = (kod: string, erisim: string[]) => rpc<Kisi[]>('biletlerim', { p_kod: kod, p_erisim: erisim });
+
+export function girisHataMetni(h?: string): string {
+  return h === 'bekle' ? 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar deneyin ya da rehberinize sorun.'
+    : h === 'oda' ? 'Bu kişi sizinle aynı odada görünmüyor. Yalnızca oda arkadaşlarınızı ekleyebilirsiniz; farklıysa rehberinize sorun.'
+    : h === 'izin' ? 'Başka kişi ekleme izniniz yok. Rehberinize danışın.'
+    : 'Kullanıcı adı ya da şifre hatalı. Rehberinizin mesajındaki gibi yazın.';
+}

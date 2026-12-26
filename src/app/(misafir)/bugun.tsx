@@ -1,0 +1,112 @@
+import React, { useEffect, useState } from 'react';
+import { Linking, Pressable, Text, View } from 'react-native';
+import { Bos, Ekran, Kart, s } from '../../bilesen/ortak';
+import { kutsalMi, useMisafir } from '../../lib/misafir';
+import { ProgramMaddesi } from '../../lib/sunucu';
+import { R } from '../../lib/tema';
+import { gunEtiketi, gunSayisi, saatDk, simdi, tarihYaz } from '../../lib/zaman';
+
+function useDakika() {
+  const [, set] = useState(0);
+  useEffect(() => { const t = setInterval(() => set((x) => x + 1), 30000); return () => clearInterval(t); }, []);
+}
+
+function haritaAc(p: { yer?: string; konum?: string }) {
+  const q = p.konum && /-?\d+\.\d+\s*,\s*-?\d+\.\d+/.test(p.konum) ? p.konum.replace(/\s/g, '') : p.yer || '';
+  if (q) Linking.openURL('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q));
+}
+
+export default function Bugun() {
+  useDakika();
+  const m = useMisafir();
+  const [yenileniyor, setY] = useState(false);
+  const v = m.veri;
+  const kutsal = kutsalMi(v);
+  const n = simdi(kutsal);
+  const prog = (v?.program || []).filter((p) => p && p.tarih).slice().sort((a, b) => (a.tarih + (a.saat || '')).localeCompare(b.tarih + (b.saat || '')));
+  const sonraki = prog.find((p) => p.tarih > n.tarih || (p.tarih === n.tarih && (saatDk(p.saat) ?? 1440) >= n.dk));
+  const bugunku = prog.filter((p) => p.tarih === n.tarih);
+  const gunler = Array.from(new Set(prog.map((p) => p.tarih)));
+  const [tumu, setTumu] = useState(false);
+
+  const yenile = async () => { setY(true); await m.yenile(); setY(false); };
+
+  if (!v) {
+    return (
+      <Ekran baslik="İsmail Coşar Turizm" yenile={yenile} yenileniyor={yenileniyor}>
+        <Bos yazi={m.cevrimdisi ? 'İnternet bağlantısı yok. Bağlantı gelince bilgiler yüklenecek.' : 'Bilgiler yükleniyor…'} />
+      </Ekran>
+    );
+  }
+
+  const basla = gunSayisi(n.tarih, v.baslangic);
+  const gunNo = gunSayisi(v.baslangic, n.tarih) + 1;
+  const alt = basla > 0 ? `Yolculuğa ${basla} gün kaldı` : v.bitis && n.tarih > v.bitis ? 'Yolculuk tamamlandı' : `${gunNo}. gün · ${tarihYaz(n.tarih, true)}`;
+  const kalan = sonraki ? (gunSayisi(n.tarih, sonraki.tarih) * 1440 + (saatDk(sonraki.saat) ?? 0) - n.dk) : 0;
+  const kalanYazi = kalan < 60 ? `${Math.max(0, Math.round(kalan))} dk sonra` : kalan < 1440 ? `${Math.floor(kalan / 60)} sa ${Math.round(kalan % 60)} dk sonra` : '';
+
+  return (
+    <Ekran baslik={v.ad} alt={alt} yenile={yenile} yenileniyor={yenileniyor}>
+      {m.cevrimdisi ? <Text style={{ color: R.altinYazi, fontSize: 13 }}>Çevrimdışı: son indirilen bilgiler gösteriliyor.</Text> : null}
+
+      {sonraki ? (
+        <Kart etiket={`Sıradaki buluşma · ${gunEtiketi(sonraki.tarih, n.tarih)}`} vurgu>
+          <Text style={{ color: R.beyaz, fontSize: 30, fontWeight: '800' }}>{sonraki.saat || '—'}</Text>
+          <Text style={{ color: R.beyaz, fontSize: 18, fontWeight: '700' }}>{sonraki.baslik}</Text>
+          {sonraki.yer ? (
+            <Pressable onPress={() => haritaAc(sonraki)} accessibilityRole="link">
+              <Text style={{ color: R.goldp, fontSize: 15 }}>📍 {sonraki.yer}  ·  Haritada aç</Text>
+            </Pressable>
+          ) : null}
+          {kalanYazi ? <Text style={{ color: R.goldl, fontSize: 14, fontWeight: '600' }}>{kalanYazi}</Text> : null}
+        </Kart>
+      ) : null}
+
+      <Kart etiket={`Bugünün programı · ${tarihYaz(n.tarih)}`}>
+        {bugunku.length ? bugunku.map((p, k) => <Madde key={k} p={p} gecti={(saatDk(p.saat) ?? 0) < n.dk} />) : <Text style={s.ikinci}>Bugün için program girilmemiş.</Text>}
+      </Kart>
+
+      {(v.oteller || []).length ? (
+        <Kart etiket="Otelleriniz">
+          {(v.oteller || []).map((h, k) => (
+            <Pressable key={k} onPress={() => haritaAc({ yer: h.ad + ' ' + (h.sehir || ''), konum: h.lat && h.lng ? `${h.lat},${h.lng}` : h.konum })} accessibilityRole="link" style={{ paddingVertical: 4 }}>
+              <Text style={s.govde}><Text style={{ fontWeight: '700' }}>{h.sehir}</Text> · {h.ad}</Text>
+              <Text style={s.ikinci}>{h.giris ? tarihYaz(h.giris) : ''}{h.cikis ? ' – ' + tarihYaz(h.cikis) : ''}  ·  Haritada aç</Text>
+            </Pressable>
+          ))}
+        </Kart>
+      ) : null}
+
+      <Kart etiket="Tüm program">
+        {(tumu ? gunler : gunler.filter((t) => t >= n.tarih).slice(0, 3)).map((t) => (
+          <View key={t} style={{ gap: 4, marginBottom: 6 }}>
+            <Text style={{ fontWeight: '700', color: t === n.tarih ? R.gold : R.navy, fontSize: 15 }}>{gunEtiketi(t, n.tarih)}{t === n.tarih ? '' : ''}</Text>
+            {prog.filter((p) => p.tarih === t).map((p, k) => <Madde key={k} p={p} gecti={t < n.tarih} />)}
+          </View>
+        ))}
+        {gunler.length ? (
+          <Pressable onPress={() => setTumu(!tumu)} accessibilityRole="button"><Text style={{ color: R.navy3, fontWeight: '600' }}>{tumu ? 'Daha az göster' : 'Bütün günleri göster'}</Text></Pressable>
+        ) : <Text style={s.ikinci}>Program henüz eklenmedi.</Text>}
+      </Kart>
+
+      {v.rehber_ad ? (
+        <Kart etiket="Rehberiniz">
+          <Text style={s.govde}>{v.rehber_ad}</Text>
+          {v.rehber_tel ? <Pressable onPress={() => Linking.openURL('tel:' + v.rehber_tel)} accessibilityRole="link"><Text style={{ color: R.navy3, fontSize: 16, fontWeight: '600' }}>📞 {v.rehber_tel}</Text></Pressable> : null}
+        </Kart>
+      ) : null}
+    </Ekran>
+  );
+}
+
+function Madde({ p, gecti }: { p: ProgramMaddesi; gecti: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 12, paddingVertical: 5, opacity: gecti ? 0.5 : 1 }}>
+      <Text style={{ width: 52, fontWeight: '700', fontSize: 16, color: R.navy }}>{p.saat || '—'}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={s.govde}>{p.baslik}</Text>
+        {p.yer ? <Text style={s.ikinci}>{p.yer}</Text> : null}
+      </View>
+    </View>
+  );
+}

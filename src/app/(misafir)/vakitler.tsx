@@ -1,0 +1,110 @@
+import React, { useEffect, useState } from 'react';
+import { Platform, Pressable, Switch, Text, View } from 'react-native';
+import { Ekran, Kart, s } from '../../bilesen/ortak';
+import { alarmPlani, bildirimIzni } from '../../lib/alarmlar';
+import { kutsalMi, useMisafir } from '../../lib/misafir';
+import { R } from '../../lib/tema';
+import { gunEkle, namazVakitleri, ramazanMi, saatYaz, SEHIRLER, simdi, tarihYaz, Vakit, VAKIT_ADLARI } from '../../lib/zaman';
+
+function sehirAnahtari(veri: ReturnType<typeof useMisafir>['veri'], tarih: string): 'mekke' | 'medine' {
+  const ot = (veri?.oteller || []).filter((h) => h && h.sehir);
+  const o = ot.find((h) => h.giris && h.cikis && h.giris <= tarih && tarih < h.cikis) || (veri?.bitis && tarih > veri.bitis ? ot[ot.length - 1] : ot[0]);
+  return (o?.sehir || '').toLocaleLowerCase('tr').includes('medine') ? 'medine' : 'mekke';
+}
+
+export default function Vakitler() {
+  const m = useMisafir();
+  const [, tik] = useState(0);
+  useEffect(() => { const t = setInterval(() => tik((x) => x + 1), 30000); return () => clearInterval(t); }, []);
+  const [secim, setSecim] = useState<'mekke' | 'medine' | null>(null);
+  const [izinUyari, setIzinUyari] = useState('');
+  const kutsal = kutsalMi(m.veri);
+  const n = simdi(true);
+  const sk = secim || sehirAnahtari(m.veri, n.tarih);
+  const sh = SEHIRLER[sk];
+  const ram = ramazanMi();
+  const vk = namazVakitleri(n, sh.enlem, sh.boylam, 3, ram);
+  const sira = VAKIT_ADLARI.find(([k]) => vk[k] * 60 > n.dk);
+  let siraAd: string, siraSaat: string, kalan: number;
+  if (sira) { siraAd = sira[1]; siraSaat = saatYaz(vk[sira[0]]); kalan = vk[sira[0]] * 60 - n.dk; }
+  else {
+    const y = gunEkle(n.tarih, 1).split('-');
+    const vy = namazVakitleri({ y: +y[0], m: +y[1], g: +y[2] }, sh.enlem, sh.boylam, 3, ram);
+    siraAd = 'İmsak (yarın)'; siraSaat = saatYaz(vy.imsak); kalan = vy.imsak * 60 + 1440 - n.dk;
+  }
+  const a = m.alarm;
+  const plan = m.veri ? alarmPlani(m.veri, a) : [];
+
+  async function degistir(yeni: typeof a) {
+    if (Platform.OS !== 'web' && (yeni.program || yeni.namaz.length)) {
+      const ok = await bildirimIzni();
+      if (!ok) { setIzinUyari('Hatırlatmaların çalması için telefon ayarlarından bu uygulamaya bildirim izni verin.'); }
+      else setIzinUyari('');
+    }
+    await m.alarmAyarla(yeni);
+  }
+  const vakitAc = (k: Vakit, ac: boolean) => degistir({ ...a, namaz: ac ? [...a.namaz, k] : a.namaz.filter((x) => x !== k) });
+
+  return (
+    <Ekran baslik="Namaz Vakitleri" alt={`${sh.ad} · ${tarihYaz(n.tarih)} · Suudi Arabistan saati`}>
+      {!kutsal ? <Text style={s.ikinci}>Kültür turlarında vakitler Mekke/Medine için gösterilir; bulunduğunuz şehrin vakitleri bir sonraki sürümde eklenecek.</Text> : null}
+      <Kart etiket="Sıradaki vakit" vurgu>
+        <Text style={{ color: R.beyaz, fontSize: 22, fontWeight: '700' }}>{siraAd}</Text>
+        <Text style={{ color: R.beyaz, fontSize: 40, fontWeight: '800' }}>{siraSaat}</Text>
+        <Text style={{ color: R.goldl, fontSize: 15, fontWeight: '600' }}>{Math.floor(kalan / 60) ? `${Math.floor(kalan / 60)} sa ` : ''}{Math.round(kalan % 60)} dk kaldı</Text>
+      </Kart>
+
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {(['mekke', 'medine'] as const).map((k) => (
+          <Pressable key={k} onPress={() => setSecim(k)} accessibilityRole="button" accessibilityState={{ selected: sk === k }}
+            style={{ flex: 1, padding: 10, borderRadius: 10, borderWidth: 1.5, borderColor: sk === k ? R.gold : R.cizgi, backgroundColor: sk === k ? R.goldp : R.beyaz, alignItems: 'center' }}>
+            <Text style={{ fontWeight: '700', color: R.navy }}>{SEHIRLER[k].ad}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <Kart etiket="Bugün">
+        {VAKIT_ADLARI.map(([k, ad]) => (
+          <View key={k} style={[s.satir, { paddingVertical: 6, borderBottomWidth: k === 'yatsi' ? 0 : 1, borderBottomColor: R.cizgi }]}>
+            <Text style={[s.govde, sira && sira[0] === k && { fontWeight: '800', color: R.gold }]}>{ad}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Text style={{ fontSize: 20, fontWeight: '700', color: R.navy }}>{saatYaz(vk[k])}</Text>
+              {kutsal && Platform.OS !== 'web' ? <Switch value={a.namaz.includes(k)} onValueChange={(v) => vakitAc(k, v)} accessibilityLabel={`${ad} hatırlatması`} trackColor={{ true: R.gold }} /> : null}
+            </View>
+          </View>
+        ))}
+        <Text style={s.ikinci}>Ümmü'l-Kurâ takvimi (Mekke ve Medine'de resmi). {ram ? 'Ramazan: yatsı akşamdan 2 saat sonra.' : ''}</Text>
+      </Kart>
+
+      {Platform.OS !== 'web' ? (
+        <Kart etiket="Hatırlatmalar">
+          <Text style={s.ikinci}>Hatırlatmalar telefonunuza kurulur; internet olmasa da, uygulama kapalıyken de çalar.</Text>
+          <View style={s.satir}>
+            <Text style={s.govde}>Program ve buluşmalar</Text>
+            <Switch value={a.program} onValueChange={(v) => degistir({ ...a, program: v })} trackColor={{ true: R.gold }} accessibilityLabel="Program hatırlatması" />
+          </View>
+          <Secenek etiket="Buluşmadan önce" deger={a.programDk} secenekler={[15, 30, 60]} onSec={(d) => degistir({ ...a, programDk: d })} />
+          <Secenek etiket="Namaz vaktinden önce" deger={a.namazDk} secenekler={[0, 10, 20, 30]} onSec={(d) => degistir({ ...a, namazDk: d })} />
+          {izinUyari ? <Text style={{ color: R.kirmizi, fontSize: 14 }}>{izinUyari}</Text> : null}
+          <Text style={s.ikinci}>{plan.length ? `Önümüzdeki günler için ${plan.length} hatırlatma kurulu. İlki: ${plan[0].baslik} (${plan[0].an.toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})` : 'Kurulu hatırlatma yok.'}</Text>
+        </Kart>
+      ) : null}
+    </Ekran>
+  );
+}
+
+function Secenek({ etiket, deger, secenekler, onSec }: { etiket: string; deger: number; secenekler: number[]; onSec: (d: number) => void }) {
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={s.ikinci}>{etiket}</Text>
+      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+        {secenekler.map((d) => (
+          <Pressable key={d} onPress={() => onSec(d)} accessibilityRole="button" accessibilityState={{ selected: deger === d }}
+            style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1.5, borderColor: deger === d ? R.gold : R.cizgi, backgroundColor: deger === d ? R.goldp : R.beyaz }}>
+            <Text style={{ color: R.navy, fontWeight: '600' }}>{d === 0 ? 'Vakit girince' : `${d} dk`}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
