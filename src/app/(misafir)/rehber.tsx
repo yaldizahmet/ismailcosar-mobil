@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, Platform, Pressable, Text, Vibration, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
+import IlacHatirlatici from '../../bilesen/IlacHatirlatici';
 import { Dugme, Ekran, Kart, s } from '../../bilesen/ortak';
 import { oku, yaz } from '../../lib/depo';
 import { kutsalMi, useMisafir } from '../../lib/misafir';
@@ -85,7 +86,7 @@ export default function Rehber() {
     : [['rehber-kultur-turu-valiz-listesi.html', 'Kültür turu valiz listesi (ayrıntılı)'], ['turlar.html', 'Kültür turlarımız'], ['sss.html', 'Sıkça sorulan sorular']];
 
   return (
-    <Ekran baslik={kutsal ? (hac ? 'Hac Rehberi' : 'Umre Rehberi') : 'Yolculuk Rehberi'} alt={kutsal ? 'Tavaf ve sa\'y sayacı, faydalı bilgiler, valiz listesi' : 'Gezilecek yerler, yeme-içme, valiz listesi'}>
+    <Ekran baslik={kutsal ? (hac ? 'Hac Rehberi' : 'Umre Rehberi') : 'Yolculuk Rehberi'} alt={kutsal ? 'Tavaf ve sa\'y sayacı, ilaç hatırlatıcı, faydalı bilgiler, valiz listesi' : 'Gezilecek yerler, yeme-içme, valiz listesi'}>
       {kutsal ? (
         <Kart>
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -160,6 +161,8 @@ export default function Rehber() {
           })}
         </Kart>
       ) : null}
+
+      {Platform.OS !== 'web' ? <IlacHatirlatici /> : null}
 
       <Kart etiket="Faydalı bilgiler">
         {linkler.map(([u, ad]) => (

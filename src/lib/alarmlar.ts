@@ -9,7 +9,10 @@ export type AlarmAyar = {
   programDk: number;         // kaç dakika önce
   namaz: Vakit[];            // hangi vakitler
   namazDk: number;           // vakitten kaç dakika önce (0 = vakit girince)
+  ilaclar?: Ilac[];          // ilaç hatırlatmaları — yalnızca bu telefonda saklanır, sunucuya gitmez
 };
+// Her gün, telefonun o anki saatine göre çalar (yurt dışında telefon saati değişince ona uyar).
+export type Ilac = { id: string; ad: string; saatler: string[]; aktif: boolean };
 export const VARSAYILAN_ALARM: AlarmAyar = { program: true, programDk: 30, namaz: [], namazDk: 0 };
 
 const KANAL = 'hatirlatma';
@@ -20,7 +23,7 @@ export async function bildirimIzni(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(KANAL, {
-      name: 'Program ve namaz hatırlatmaları',
+      name: 'Hatırlatmalar (program, namaz, ilaç)',
       importance: Notifications.AndroidImportance.HIGH,
       sound: 'default',
       vibrationPattern: [0, 300, 200, 300],
@@ -75,15 +78,24 @@ export function alarmPlani(v: Kafile, a: AlarmAyar, simdiAn: Date = new Date()):
 export async function alarmlariKur(v: Kafile | null, a: AlarmAyar): Promise<number> {
   if (Platform.OS === 'web') return 0;
   await Notifications.cancelAllScheduledNotificationsAsync();
-  if (!v || (!a.program && !a.namaz.length)) return 0;
+  const ilacSaatleri = (a.ilaclar || []).filter((x) => x.aktif && x.ad.trim()).flatMap((x) => x.saatler.map((st) => ({ ad: x.ad.trim(), st })));
+  if (!v || (!a.program && !a.namaz.length && !ilacSaatleri.length)) return 0;
   const izin = await Notifications.getPermissionsAsync();
   if (!izin.granted) return 0;
-  const plan = alarmPlani(v, a);
+  // İlaçlar günlük tekrarlı tek kayıt olarak kurulur; kalan yer program/namaz için.
+  for (const { ad, st } of ilacSaatleri.slice(0, 20)) {
+    const [hour, minute] = st.split(':').map(Number);
+    await Notifications.scheduleNotificationAsync({
+      content: { title: `💊 ${ad}`, body: `İlaç saatiniz (${st})`, sound: 'default' },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour, minute, channelId: KANAL },
+    });
+  }
+  const plan = alarmPlani(v, a).slice(0, AZAMI - Math.min(ilacSaatleri.length, 20));
   for (const p of plan) {
     await Notifications.scheduleNotificationAsync({
       content: { title: p.baslik, body: p.metin, sound: 'default' },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: p.an, channelId: KANAL },
     });
   }
-  return plan.length;
+  return plan.length + Math.min(ilacSaatleri.length, 20);
 }
