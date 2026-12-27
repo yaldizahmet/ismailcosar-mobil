@@ -58,6 +58,7 @@ export function alarmPlani(v: Kafile, a: AlarmAyar, simdiAn: Date = new Date()):
   if (a.namaz.length && kutsal) {
     for (let i = 0; i <= GUN; i++) {
       const t = gunEkle(bugun, i), x = t.split('-');
+      if (t < v.baslangic || t > v.bitis) continue; // yolculuk dışında Mekke/Medine vakti çaldırma
       const s = SEHIRLER[gununSehri(v, t)];
       const vk = namazVakitleri({ y: +x[0], m: +x[1], g: +x[2] }, s.enlem, s.boylam, 3, ramazanMi(simdiAn));
       VAKIT_ADLARI.filter(([k]) => a.namaz.includes(k)).forEach(([k, ad]) => {
