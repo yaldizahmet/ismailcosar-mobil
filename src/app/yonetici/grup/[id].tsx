@@ -54,6 +54,7 @@ function Ozet({ g, admin, setG }: { g: GrupKayit; admin: boolean; setG: (g: Grup
   const prog = (g.program || []) as { tarih?: string; saat?: string; baslik?: string }[];
   return (
     <>
+      <YardimIstekleri kafileId={g.id} />
       <Kart etiket="Misafir uygulaması">
         <Text style={s.govde}>Grup kodu: <Text style={{ fontWeight: '800', letterSpacing: 1.5 }}>{g.kod}</Text></Text>
         <Text style={s.ikinci}>{KAFILE_URL}#{g.kod}</Text>
@@ -225,5 +226,32 @@ function Yarisma({ g }: { g: GrupKayit }) {
       </Kart>
       <Text style={{ fontSize: 12.5, color: R.soluk, textAlign: 'center' }}>“Kayıtlı” misafirler kullanıcı adıyla girenlerdir; “takma ad” olanlar kendi yazdığı adla oynar.</Text>
     </>
+  );
+}
+
+// Misafirin "Kayboldum" düğmesiyle gönderdiği konumlar (son 3 gün, çözülmemişler üstte)
+type Yardim = { id: number; ad: string | null; lat: number; lng: number; dogruluk: number | null; zaman: string; cozuldu: boolean };
+function YardimIstekleri({ kafileId }: { kafileId: string }) {
+  const { veri, setVeri } = useVeri<Yardim[]>(() => al<Yardim[]>(sb.from('yardim_istekleri').select('id, ad, lat, lng, dogruluk, zaman, cozuldu')
+    .eq('kafile_id', kafileId).gte('zaman', new Date(Date.now() - 3 * 864e5).toISOString()).order('cozuldu').order('zaman', { ascending: false }).limit(20)), [kafileId]);
+  if (!veri || !veri.length) return null;
+  async function coz(y: Yardim) {
+    const { error } = await sb.from('yardim_istekleri').update({ cozuldu: true }).eq('id', y.id);
+    if (error) bildir('Güncellenemedi: ' + hataYazi(error)); else setVeri(veri!.map((x) => (x.id === y.id ? { ...x, cozuldu: true } : x)));
+  }
+  const acik = veri.filter((y) => !y.cozuldu).length;
+  return (
+    <Kart etiket={`🆘 Yardım istekleri${acik ? ' · ' + acik + ' açık' : ''}`} style={acik ? { borderColor: R.kirmizi, borderWidth: 2 } : undefined}>
+      {veri.map((y) => (
+        <View key={y.id} style={{ paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: R.cizgi, gap: 4, opacity: y.cozuldu ? 0.5 : 1 }}>
+          <Text style={[s.govde, { fontWeight: '700' }]}>{y.ad || 'Misafir'} · {trZaman(y.zaman)}{y.cozuldu ? ' · çözüldü' : ''}</Text>
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <KucukDugme yazi="📍 Haritada aç" onPress={() => Linking.openURL(`https://maps.google.com/?q=${y.lat},${y.lng}`)} />
+            {!y.cozuldu ? <KucukDugme yazi="✓ Bulundu" onPress={() => coz(y)} /> : null}
+          </View>
+          {y.dogruluk ? <Text style={s.ikinci}>Konum doğruluğu ±{Math.round(y.dogruluk)} m</Text> : null}
+        </View>
+      ))}
+    </Kart>
   );
 }

@@ -62,3 +62,7 @@ export const SITE = 'https://ismailcosarturizm.com.tr/';
 export const VARSAYILAN_YORUM = 'https://maps.app.goo.gl/kcsyZAUVKr1JB5UH9';
 export const yorumLink = (v: Kafile | null) => (v && /^https:\/\//.test(v.yorum_link || '') ? (v.yorum_link as string) : VARSAYILAN_YORUM);
 export const normal = (s: string) => (s || '').toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+
+// ── Kayboldum: konumu rehbere/ofise bildir (Telegram'a da düşer) ──
+export const yardimIste = (kod: string, erisim: string, lat: number, lng: number, dogruluk: number | null) =>
+  rpc<boolean>('yardim_iste', { p_kod: kod, p_erisim: erisim, p_lat: lat, p_lng: lng, p_dogruluk: dogruluk });

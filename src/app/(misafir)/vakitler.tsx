@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, Switch, Text, View } from 'react-native';
+import Kible from '../../bilesen/Kible';
 import { Ekran, Kart, s } from '../../bilesen/ortak';
 import { alarmPlani, bildirimIzni } from '../../lib/alarmlar';
 import { kutsalMi, useMisafir } from '../../lib/misafir';
@@ -120,6 +121,8 @@ export default function Vakitler() {
           : `Ümmü'l-Kurâ takvimi (Mekke ve Medine'de resmi). ${ram ? 'Ramazan: yatsı akşamdan 2 saat sonra.' : ''}`}
           {yolda ? '' : ' Yolculuk günlerinde otomatik olarak programdaki şehrin vakitlerine geçer.'}</Text>
       </Kart>
+
+      {Platform.OS !== 'web' ? <Kible /> : null}
 
       {Platform.OS !== 'web' ? (
         <Kart etiket="Hatırlatmalar">
