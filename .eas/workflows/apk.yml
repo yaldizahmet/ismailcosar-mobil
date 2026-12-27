@@ -1,0 +1,15 @@
+# Yeni deneme APK'sı: "apk" dalına push edilince Expo bulutunda Android preview derlemesi başlar.
+# (main'e her push derleme harcamasın diye ayrı dal.)
+name: Deneme APK
+
+on:
+  push:
+    branches: ['apk']
+
+jobs:
+  build_android:
+    name: Android APK
+    type: build
+    params:
+      platform: android
+      profile: preview
