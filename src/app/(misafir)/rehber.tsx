@@ -85,7 +85,7 @@ export default function Rehber() {
     : [['rehber-kultur-turu-valiz-listesi.html', 'Kültür turu valiz listesi (ayrıntılı)'], ['turlar.html', 'Kültür turlarımız'], ['sss.html', 'Sıkça sorulan sorular']];
 
   return (
-    <Ekran baslik={kutsal ? (hac ? 'Hac Rehberi' : 'Umre Rehberi') : 'Yolculuk Rehberi'} alt={kutsal ? 'Tavaf ve sa\'y sayacı, valiz listesi, faydalı bilgiler' : 'Gezilecek yerler, yeme-içme, valiz listesi'}>
+    <Ekran baslik={kutsal ? (hac ? 'Hac Rehberi' : 'Umre Rehberi') : 'Yolculuk Rehberi'} alt={kutsal ? 'Tavaf ve sa\'y sayacı, faydalı bilgiler, valiz listesi' : 'Gezilecek yerler, yeme-içme, valiz listesi'}>
       {kutsal ? (
         <Kart>
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -161,6 +161,17 @@ export default function Rehber() {
         </Kart>
       ) : null}
 
+      <Kart etiket="Faydalı bilgiler">
+        {linkler.map(([u, ad]) => (
+          <Pressable key={u} onPress={() => ac(SITE + u)} accessibilityRole="link" style={[s.satir, { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: R.cizgi }]}>
+            <Text style={[s.govde, { flex: 1 }]}>{ad}</Text><Text style={{ color: R.soluk, fontSize: 18 }}>›</Text>
+          </Pressable>
+        ))}
+        <Pressable onPress={() => ac(yorumLink(v))} accessibilityRole="link" style={[s.satir, { paddingVertical: 8 }]}>
+          <Text style={[s.govde, { flex: 1, fontWeight: '700' }]}>⭐ Google'da yorum yapın</Text><Text style={{ color: R.soluk, fontSize: 18 }}>›</Text>
+        </Pressable>
+      </Kart>
+
       <Kart etiket="Valiz listesi">
         {(kutsal ? VALIZ : VALIZ_KULTUR).map(([grup, l]) => (
           <View key={grup} style={{ gap: 4, marginBottom: 6 }}>
@@ -179,17 +190,6 @@ export default function Rehber() {
         <Text style={s.ikinci}>İşaretleriniz telefonda saklanır.</Text>
       </Kart>
       {kutsal ? <Text style={s.ikinci}>Zemzem: Her misafirimiz için 5 litre zemzem tarafımızdan alınıp dönüşte teslim edilir; ayrıca almanıza gerek yok.</Text> : null}
-
-      <Kart etiket="Faydalı bilgiler">
-        {linkler.map(([u, ad]) => (
-          <Pressable key={u} onPress={() => ac(SITE + u)} accessibilityRole="link" style={[s.satir, { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: R.cizgi }]}>
-            <Text style={[s.govde, { flex: 1 }]}>{ad}</Text><Text style={{ color: R.soluk, fontSize: 18 }}>›</Text>
-          </Pressable>
-        ))}
-        <Pressable onPress={() => ac(yorumLink(v))} accessibilityRole="link" style={[s.satir, { paddingVertical: 8 }]}>
-          <Text style={[s.govde, { flex: 1, fontWeight: '700' }]}>⭐ Google'da yorum yapın</Text><Text style={{ color: R.soluk, fontSize: 18 }}>›</Text>
-        </Pressable>
-      </Kart>
     </Ekran>
   );
 }
