@@ -59,7 +59,8 @@
           "photosPermission": "Bilet, vize ve tur fotoğraflarını seçmek için galeriye erişilir.",
           "cameraPermission": "Bilet ve tur fotoğrafı çekmek için kamera kullanılır."
         }
-      ]
+      ],
+      "./eklentiler/maven-yerel.js"
     ],
     "experiments": {
       "typedRoutes": false
