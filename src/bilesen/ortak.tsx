@@ -19,7 +19,7 @@ export function Ekran({ baslik, alt, children, yenile, yenileniyor, geri, sag }:
         </View>
         {alt ? <Text style={s.basAlt}>{alt}</Text> : null}
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32, gap: 12 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 + i.bottom, gap: 12 }}>
         {yenile ? (
           <Pressable onPress={yenile} style={s.yenile} accessibilityRole="button" accessibilityLabel="Bilgileri yenile">
             {yenileniyor ? <ActivityIndicator color={R.navy} /> : <Text style={{ color: R.soluk, fontSize: 13 }}>↻ Yenile</Text>}

@@ -1,12 +1,14 @@
 import Tabs from 'expo-router/js-tabs';
 import { Redirect } from 'expo-router';
 import { Text } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { kutsalMi, useMisafir } from '../../lib/misafir';
 import { R } from '../../lib/tema';
 
 const ikon = (e: string) => ({ focused }: { focused: boolean }) => <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.55 }}>{e}</Text>;
 
 export default function MisafirDuzen() {
+  const alt = useSafeAreaInsets().bottom;
   const m = useMisafir();
   if (m.hazir && !m.kod) return <Redirect href="/giris" />;
   const kutsal = kutsalMi(m.veri);
@@ -16,7 +18,7 @@ export default function MisafirDuzen() {
       headerShown: false,
       tabBarActiveTintColor: R.navy,
       tabBarInactiveTintColor: R.soluk,
-      tabBarStyle: { backgroundColor: R.beyaz, borderTopColor: R.cizgi, height: 64, paddingBottom: 8, paddingTop: 6 },
+      tabBarStyle: { backgroundColor: R.beyaz, borderTopColor: R.cizgi, height: 64 + alt, paddingBottom: 8 + alt, paddingTop: 6 },
       tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
     }}>
       <Tabs.Screen name="bugun" options={{ title: 'Bugün', tabBarIcon: ikon('🏠') }} />
