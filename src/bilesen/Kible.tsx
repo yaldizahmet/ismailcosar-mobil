@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { R } from '../lib/tema';
 import { KABE } from '../lib/zaman';
-import { Dugme, Kart, s } from './ortak';
+import { Dugme, Kart } from './ortak';
 
 // Kıble pusulası (web misafir uygulamasındaki hesabın aynısı): konumdan Kâbe yönü + telefonun pusulası
 function kibleAcisi(enlem: number, boylam: number) {

@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, Platform, Pressable, Text, Vibration, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -5,7 +6,7 @@ import IlacHatirlatici from '../../bilesen/IlacHatirlatici';
 import { Dugme, Ekran, Kart, s } from '../../bilesen/ortak';
 import { oku, yaz } from '../../lib/depo';
 import { kutsalMi, useMisafir } from '../../lib/misafir';
-import { Mekan, normal, sehirRehberi, SITE, yorumLink } from '../../lib/sunucu';
+import { Mekan, normal, sehirRehberi, yorumLink } from '../../lib/sunucu';
 import { R } from '../../lib/tema';
 
 const VALIZ: [string, string[]][] = [
@@ -166,7 +167,7 @@ export default function Rehber() {
 
       <Kart etiket="Faydalı bilgiler">
         {linkler.map(([u, ad]) => (
-          <Pressable key={u} onPress={() => ac(SITE + u)} accessibilityRole="link" style={[s.satir, { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: R.cizgi }]}>
+          <Pressable key={u} onPress={() => router.push({ pathname: '/sayfa', params: { yol: u, baslik: ad } })} accessibilityRole="link" style={[s.satir, { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: R.cizgi }]}>
             <Text style={[s.govde, { flex: 1 }]}>{ad}</Text><Text style={{ color: R.soluk, fontSize: 18 }}>›</Text>
           </Pressable>
         ))}
