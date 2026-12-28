@@ -6,20 +6,23 @@ import { Arama, Cip, CipSirasi, Hata, KucukDugme, Rozet, Yukleniyor } from '../.
 import { useOturum } from '../../../lib/oturum';
 import { golge, R } from '../../../lib/tema';
 import { al, bugunIso, gunFark, GrupKayit, paylasMetni, sb, trTarih, TUR_TURLERI, useVeri } from '../../../lib/yonetim';
+import { gunEkle } from '../../../lib/zaman';
 
-type V = { gruplar: GrupKayit[]; say: Record<string, number> };
+type V = { gruplar: GrupKayit[]; say: Record<string, number>; konum: Record<string, number>; yardim: Record<string, number> };
 
 export default function Gruplar() {
   const o = useOturum();
   const [filtre, setFiltre] = useState<'aktif' | 'gecmis' | 'hepsi'>('aktif');
   const [ara, setAra] = useState('');
   const { veri, hata, yukleniyor, yenile } = useVeri<V>(async () => {
-    const [gruplar, kat] = await Promise.all([
+    const [gruplar, kat, kon, yar] = await Promise.all([
       al<GrupKayit[]>(sb.from('kafileler').select('*').order('baslangic', { ascending: false })),
       al<{ kafile_id: string }[]>(sb.from('kafile_katilimcilar').select('kafile_id')),
+      sb.from('konum_paylasim').select('kafile_id').then((r) => r.data || []),
+      sb.from('yardim_istekleri').select('kafile_id').eq('cozuldu', false).gte('zaman', new Date(Date.now() - 864e5).toISOString()).then((r) => r.data || []),
     ]);
-    const say: Record<string, number> = {}; kat.forEach((k) => { say[k.kafile_id] = (say[k.kafile_id] || 0) + 1; });
-    return { gruplar, say };
+    const sayac = (l: { kafile_id: string }[]) => { const o: Record<string, number> = {}; l.forEach((k) => { o[k.kafile_id] = (o[k.kafile_id] || 0) + 1; }); return o; };
+    return { gruplar, say: sayac(kat), konum: sayac(kon), yardim: sayac(yar) };
   });
   const bugun = bugunIso();
   const n = ara.trim().toLocaleLowerCase('tr');
@@ -50,6 +53,18 @@ export default function Gruplar() {
             </View>
             <Text style={s.ikinci}>{TUR_TURLERI[g.tur_turu] || 'Umre'} · {trTarih(g.baslangic)} – {trTarih(g.bitis, true)}</Text>
             <Text style={s.ikinci}>👥 {veri.say[g.id] || 0} kişi · Kod: <Text style={{ fontWeight: '700', letterSpacing: 1 }}>{g.kod}</Text>{g.rehber_ad ? ` · 🧭 ${g.rehber_ad}` : ''}</Text>
+            {(() => {
+              const nk = veri.konum[g.id] || 0, ny = veri.yardim[g.id] || 0;
+              const gunIci = g.aktif && bugun >= gunEkle(g.baslangic, -1) && bugun <= gunEkle(g.bitis || g.baslangic, 1);
+              if (!gunIci && !nk && !ny) return null;
+              return (
+                <Pressable onPress={() => router.push({ pathname: '/yonetici/harita', params: { id: g.id, ad: g.ad } })} accessibilityRole="button"
+                  style={{ borderWidth: 1, borderColor: ny ? R.kirmizi : R.cizgi, backgroundColor: ny ? '#fff5f4' : R.krem, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={{ flex: 1, fontSize: 14, color: R.yazi }}>🗺️ Grup haritası · <Text style={{ fontWeight: '700' }}>{nk}</Text> kişi konum paylaşıyor{ny ? <Text style={{ color: R.kirmizi, fontWeight: '700' }}>{` · 🆘 ${ny} açık yardım`}</Text> : null}</Text>
+                  <Text style={{ color: R.navy3, fontWeight: '700' }}>Aç ›</Text>
+                </Pressable>
+              );
+            })()}
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
               <KucukDugme yazi="📲 Linki paylaş" renk="#25D366" onPress={() => Share.share({ message: paylasMetni(g) })} />
               <KucukDugme yazi="Aç ›" onPress={() => router.push(`/yonetici/grup/${g.id}`)} />
