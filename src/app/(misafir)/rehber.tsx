@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, Platform, Pressable, Text, Vibration, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { yerleriTopla } from '../../lib/yerler';
+import DovizHesap from '../../bilesen/DovizHesap';
 import IlacHatirlatici from '../../bilesen/IlacHatirlatici';
 import { Dugme, Ekran, Kart, s } from '../../bilesen/ortak';
 import { oku, yaz } from '../../lib/depo';
@@ -171,6 +172,8 @@ export default function Rehber() {
           <Dugme yazi="Haritayı aç" onPress={() => router.push('/yerler')} />
         </Kart>
       ) : null}
+
+      <DovizHesap kutsal={kutsal} />
 
       {Platform.OS !== 'web' ? <IlacHatirlatici /> : null}
 

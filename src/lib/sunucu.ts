@@ -72,3 +72,7 @@ export const pushKaydet = (kod: string, erisim: string, jeton: string) => rpc<bo
 export const konumPaylas = (kod: string, erisim: string, lat: number, lng: number, dogruluk: number | null) =>
   rpc<string>('konum_paylas', { p_kod: kod, p_erisim: erisim, p_lat: lat, p_lng: lng, p_dogruluk: dogruluk });
 export const konumBirak = (kod: string, erisim: string) => rpc<boolean>('konum_birak', { p_kod: kod, p_erisim: erisim });
+
+// ── Toplanma çağrısı (rehberin gönderdiği) ──
+export type Toplanma = { id: number; saat: string; yer: string; lat: number | null; lng: number | null; aciklama: string | null; yazan: string | null };
+export const toplanmaGetir = (kod: string) => rpc<Toplanma | null>('toplanma_getir', { p_kod: kod });

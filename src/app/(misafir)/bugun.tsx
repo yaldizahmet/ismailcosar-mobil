@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Anket } from '../../bilesen/Anket';
+import { ToplanmaKarti, UcusKarti } from '../../bilesen/BugunKartlari';
 import { Bos, Ekran, Kart, s } from '../../bilesen/ortak';
 import { oku } from '../../lib/depo';
 import { YarismaVerisi } from '../../lib/sunucu';
@@ -53,6 +54,9 @@ export default function Bugun() {
   return (
     <Ekran baslik={v.ad} alt={alt} yenile={yenile} yenileniyor={yenileniyor}>
       {m.cevrimdisi ? <Text style={{ color: R.altinYazi, fontSize: 13 }}>Çevrimdışı: son indirilen bilgiler gösteriliyor.</Text> : null}
+
+      <ToplanmaKarti />
+      <UcusKarti />
 
       {sonraki ? (
         <Kart etiket={`Sıradaki buluşma · ${gunEtiketi(sonraki.tarih, n.tarih)}`} vurgu>

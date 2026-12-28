@@ -55,6 +55,10 @@ function Ozet({ g, admin, setG }: { g: GrupKayit; admin: boolean; setG: (g: Grup
   return (
     <>
       <YardimIstekleri kafileId={g.id} />
+      <Kart etiket="📣 Toplanma çağrısı">
+        <Text style={s.ikinci}>Saat ve yer yazın; grubun telefonlarına bildirim gider, misafirin Bugün ekranında geri sayımla çıkar.</Text>
+        <KucukDugme yazi="Toplanma çağrısı gönder" onPress={() => router.push({ pathname: '/yonetici/toplanma', params: { id: g.id, ad: g.ad } })} />
+      </Kart>
       <Kart etiket="🗺️ Grup haritası">
         <Text style={s.ikinci}>Konumunu paylaşmayı açan misafirler (yolculuk günlerinde), açık yardım istekleri ve oteller haritada.</Text>
         <KucukDugme yazi="Haritayı aç" onPress={() => router.push({ pathname: '/yonetici/harita', params: { id: g.id, ad: g.ad } })} />
