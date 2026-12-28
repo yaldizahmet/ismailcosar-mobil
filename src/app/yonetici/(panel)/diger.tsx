@@ -32,6 +32,7 @@ export default function Diger() {
             <MenuSatiri ikon="🧭" baslik="Rehber hesapları" alt="Rehber girişleri ve grupları" onPress={() => router.push('/yonetici/rehberler')} />
             <MenuSatiri ikon="🗺️" baslik="Şehir rehberi" alt="Kültür turları: gezilecek yerler, yeme-içme" onPress={() => router.push('/yonetici/sehir-rehberi')} />
             <MenuSatiri ikon="🧠" baslik="Bilgi yarışması" alt="Sorular ve grup sıralaması" onPress={() => router.push('/yonetici/sorular')} />
+            <MenuSatiri ikon="🤲" baslik="Dualar" alt="Misafir uygulamasındaki dualar (taslak/yayın)" onPress={() => router.push('/yonetici/dualar')} />
           </Kart>
           {o.finans ? (
             <Kart etiket="Finans">

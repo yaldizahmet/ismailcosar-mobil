@@ -6,7 +6,7 @@ import { Platform } from 'react-native';
 import { sb } from './yonetim';
 
 const TABLOLAR = ['musteriler', 'kafileler', 'kafile_katilimcilar', 'kafile_rehberleri', 'kafile_duyurular', 'kafile_anketler', 'turlar', 'fiyat_tablolari',
-  'sezon_programlari', 'duyurular', 'basvurular', 'yorumlar', 'sehir_rehberi', 'sehir_merkezleri', 'kullanici_rolleri', 'bildirim_abonelikleri', 'ziyaretler',
+  'sezon_programlari', 'duyurular', 'basvurular', 'yorumlar', 'sehir_rehberi', 'sehir_merkezleri', 'dualar', 'kullanici_rolleri', 'bildirim_abonelikleri', 'ziyaretler',
   'bilgi_sorulari', 'yarisma_oyuncular', 'yarisma_cevaplar', 'kafile_biletler'];
 
 export async function yedekAl(ilerle?: (t: string) => void) {

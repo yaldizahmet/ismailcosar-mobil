@@ -173,6 +173,13 @@ export default function Rehber() {
         </Kart>
       ) : null}
 
+      {kutsal ? (
+        <Kart etiket="🤲 Dualar">
+          <Text style={s.ikinci}>Tavaf, sa'y ve ziyaret duaları; Arapça, okunuşu ve anlamıyla. İnternetsiz de açılır.</Text>
+          <Dugme yazi="Duaları aç" onPress={() => router.push('/dualar')} />
+        </Kart>
+      ) : null}
+
       <DovizHesap kutsal={kutsal} />
 
       {Platform.OS !== 'web' ? <IlacHatirlatici /> : null}
