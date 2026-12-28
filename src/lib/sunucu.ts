@@ -66,3 +66,9 @@ export const normal = (s: string) => (s || '').toLocaleLowerCase('tr').replace(/
 // ── Kayboldum: konumu rehbere/ofise bildir (Telegram'a da düşer) ──
 export const yardimIste = (kod: string, erisim: string, lat: number, lng: number, dogruluk: number | null) =>
   rpc<boolean>('yardim_iste', { p_kod: kod, p_erisim: erisim, p_lat: lat, p_lng: lng, p_dogruluk: dogruluk });
+
+// ── Anlık bildirim jetonu ve rehberle konum paylaşımı ──
+export const pushKaydet = (kod: string, erisim: string, jeton: string) => rpc<boolean>('mobil_push_kaydet', { p_kod: kod, p_erisim: erisim, p_jeton: jeton });
+export const konumPaylas = (kod: string, erisim: string, lat: number, lng: number, dogruluk: number | null) =>
+  rpc<string>('konum_paylas', { p_kod: kod, p_erisim: erisim, p_lat: lat, p_lng: lng, p_dogruluk: dogruluk });
+export const konumBirak = (kod: string, erisim: string) => rpc<boolean>('konum_birak', { p_kod: kod, p_erisim: erisim });

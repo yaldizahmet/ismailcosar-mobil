@@ -1,6 +1,7 @@
 import Tabs from 'expo-router/js-tabs';
 import { Redirect } from 'expo-router';
 import { Text } from 'react-native';
+import { useKonumPaylasimCalistir } from '../../lib/konumPaylasim';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { kutsalMi, useMisafir } from '../../lib/misafir';
 import { R } from '../../lib/tema';
@@ -10,6 +11,7 @@ const ikon = (e: string) => ({ focused }: { focused: boolean }) => <Text style={
 export default function MisafirDuzen() {
   const alt = useSafeAreaInsets().bottom;
   const m = useMisafir();
+  useKonumPaylasimCalistir(m.kod, m.erisim[0], m.veri);
   if (m.hazir && !m.kod) return <Redirect href="/giris" />;
   const kutsal = kutsalMi(m.veri);
   const okunmamis = (m.veri?.duyurular || []).filter((d) => d.onemli).length;

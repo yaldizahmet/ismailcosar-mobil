@@ -3,6 +3,7 @@ import * as Location from 'expo-location';
 import React, { useState } from 'react';
 import { Alert, Linking, Platform, Text } from 'react-native';
 import Kayboldum from '../../bilesen/Kayboldum';
+import KonumPaylas from '../../bilesen/KonumPaylas';
 import { Dugme, Ekran, Kart, s } from '../../bilesen/ortak';
 import { kutsalMi, useMisafir } from '../../lib/misafir';
 import { R } from '../../lib/tema';
@@ -39,6 +40,7 @@ export default function Acil() {
   return (
     <Ekran baslik="Acil durum" alt="Rehberinize ve acil numaralara tek dokunuşla ulaşın">
       {Platform.OS !== 'web' ? <Kayboldum /> : null}
+      {Platform.OS !== 'web' ? <KonumPaylas /> : null}
       {v?.rehber_tel ? (
         <Kart etiket="Rehberiniz" vurgu>
           <Text style={{ color: R.beyaz, fontSize: 20, fontWeight: '700' }}>{v.rehber_ad || 'Rehber'}</Text>

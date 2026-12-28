@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { oku, sil, yaz } from './depo';
-import { biletlerim, kafileGetir, Kafile, Kisi } from './sunucu';
+import { pushJetonu } from './bildirim';
+import { biletlerim, kafileGetir, Kafile, Kisi, pushKaydet } from './sunucu';
 import { alarmlariKur, AlarmAyar, VARSAYILAN_ALARM } from './alarmlar';
 
 // Misafir oturumu: grup kodu + erişim anahtarları (web uygulamasındaki kafile-kod / kafile-kisi-* karşılığı)
@@ -60,6 +61,13 @@ export function MisafirSaglayici({ children }: { children: React.ReactNode }) {
       setD((x) => ({ ...x, cevrimdisi: true }));
     }
   }, []);
+
+  // Anlık bildirim: giriş yapılınca telefonun jetonunu bu gruba kaydet (duyurular telefona düşsün)
+  const ilkErisim = d.erisim[0];
+  useEffect(() => {
+    if (!d.hazir || !d.kod || !ilkErisim) return;
+    pushJetonu(true).then((j) => { if (j) pushKaydet(d.kod!, ilkErisim, j).catch(() => {}); });
+  }, [d.hazir, d.kod, ilkErisim]);
 
   useEffect(() => {
     if (d.hazir && d.kod) tazele(d.kod, d.erisim, d.alarm);

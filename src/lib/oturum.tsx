@@ -1,4 +1,5 @@
 // Yönetici oturumu: Supabase girişi + kullanici_rolleri'nden rol. 30 dakika kullanılmazsa oturum kapanır (web paneliyle aynı kural).
+import { pushJetonu } from './bildirim';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { oku, yaz } from './depo';
@@ -34,6 +35,7 @@ export function YoneticiSaglayici({ children }: { children: React.ReactNode }) {
     const { data: r } = await sb.from('kullanici_rolleri').select('*').eq('user_id', uid).maybeSingle();
     if (!r || (r.rol !== 'admin' && r.rol !== 'rehber')) { await sb.auth.signOut(); return 'Bu hesaba yetki tanımlanmamış.'; }
     setRol(r.rol); setEposta(u.user?.email || ''); setAd(r.ad || (u.user?.email || '').split('@')[0]);
+    pushJetonu(true).then((jt) => { if (jt) sb.rpc('mobil_push_yonetici_kaydet', { p_jeton: jt }).then(() => {}, () => {}); });
     if (r.rol === 'admin') sb.rpc('finans_yetkili_mi').then(({ data }) => setFinans(data === true), () => setFinans(false));
     return null;
   }, []);
