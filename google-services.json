@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "801833955478",
+    "project_id": "ismailcosar-turizm",
+    "storage_bucket": "ismailcosar-turizm.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:801833955478:android:edcd51dfc6204078ff52b7",
+        "android_client_info": {
+          "package_name": "com.ismailcosarturizm.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyChLDxdVsVU_UCKCWGD3-iUMibtJSrmxP4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
