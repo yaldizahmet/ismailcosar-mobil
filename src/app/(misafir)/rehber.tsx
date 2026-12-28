@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, Platform, Pressable, Text, Vibration, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
+import { yerleriTopla } from '../../lib/yerler';
 import IlacHatirlatici from '../../bilesen/IlacHatirlatici';
 import { Dugme, Ekran, Kart, s } from '../../bilesen/ortak';
 import { oku, yaz } from '../../lib/depo';
@@ -74,6 +75,7 @@ export default function Rehber() {
     return out;
   }, [mekanlar, v]);
   const secili = sehirler.find((x) => x.ad === sehir) || sehirler[0];
+  const haritaYerSayisi = useMemo(() => yerleriTopla(v, mekanlar).length, [v, mekanlar]);
 
   const r = 78, cevre = 2 * Math.PI * r;
   const ipucu = mod === 'tavaf'
@@ -160,6 +162,13 @@ export default function Rehber() {
               </View>
             );
           })}
+        </Kart>
+      ) : null}
+
+      {Platform.OS !== 'web' && haritaYerSayisi ? (
+        <Kart etiket="🗺️ Gidilecek yerler haritası">
+          <Text style={s.ikinci}>{`Oteller, program durakları${!kutsal ? ' ve şehir rehberindeki yerler' : ''} tek haritada (${haritaYerSayisi} yer). Bir yere dokunup yol tarifi alabilirsiniz.`}</Text>
+          <Dugme yazi="Haritayı aç" onPress={() => router.push('/yerler')} />
         </Kart>
       ) : null}
 
