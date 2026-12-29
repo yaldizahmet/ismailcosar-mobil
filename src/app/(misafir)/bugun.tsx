@@ -3,7 +3,7 @@ import { Linking, Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Anket } from '../../bilesen/Anket';
 import { ToplanmaKarti, UcusKarti } from '../../bilesen/BugunKartlari';
-import { Bos, Ekran, Kart, s } from '../../bilesen/ortak';
+import { Bos, Dugme, Ekran, Kart, s } from '../../bilesen/ortak';
 import { oku } from '../../lib/depo';
 import { YarismaVerisi } from '../../lib/sunucu';
 import { acikSorular, Cevaplar, siradaki, siraliSorular } from '../../lib/yarisma';
@@ -59,7 +59,12 @@ export default function Bugun() {
   if (!v) {
     return (
       <Ekran baslik="İsmail Coşar Turizm" yenile={yenile} yenileniyor={yenileniyor}>
-        <Bos yazi={m.cevrimdisi ? 'İnternet bağlantısı yok. Bağlantı gelince bilgiler yüklenecek.' : 'Bilgiler yükleniyor…'} />
+        {m.kapali ? (
+          <>
+            <Bos yazi="Bu grubun uygulaması kapatılmış. Yolculuğunuz sona erdiyse hayırlı olsun; yeni bir yolculuk için rehberinizin gönderdiği yeni kodla giriş yapabilirsiniz." />
+            <Dugme yazi="Başka bir grupla giriş yap" onPress={() => m.cikis()} />
+          </>
+        ) : <Bos yazi={m.cevrimdisi ? 'İnternet bağlantısı yok. Bağlantı gelince bilgiler yüklenecek.' : 'Bilgiler yükleniyor…'} />}
       </Ekran>
     );
   }

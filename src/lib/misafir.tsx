@@ -13,6 +13,7 @@ type Durum = {
   kisiler: Kisi[] | null;
   guncelleme: number | null;
   cevrimdisi: boolean;
+  kapali?: boolean; // grup pasife alınmış ya da silinmiş
   alarm: AlarmAyar;
 };
 type Baglam = Durum & {
@@ -50,12 +51,14 @@ export function MisafirSaglayici({ children }: { children: React.ReactNode }) {
   const tazele = useCallback(async (kod: string, erisim: string[], alarm: AlarmAyar) => {
     try {
       const veri = await kafileGetir(kod);
+      // Grup pasife alındıysa ya da silindiyse sunucu boş döner: misafir bilgilendirilir
+      if (!veri) { setD((x) => ({ ...x, veri: null, kisiler: [], cevrimdisi: false, kapali: true })); return; }
       const kisiler = erisim.length ? await biletlerim(kod, erisim) : [];
       const t = Date.now();
       await yaz('veri-' + kod, veri);
       await yaz('kisiler-' + kod, kisiler);
       await yaz('guncelleme', t);
-      setD((x) => ({ ...x, veri, kisiler, guncelleme: t, cevrimdisi: false }));
+      setD((x) => ({ ...x, veri, kisiler, guncelleme: t, cevrimdisi: false, kapali: false }));
       if (veri) alarmlariKur(veri, alarm).catch(() => {});
     } catch {
       setD((x) => ({ ...x, cevrimdisi: true }));
