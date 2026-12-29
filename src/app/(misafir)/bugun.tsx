@@ -17,25 +17,28 @@ function useDakika() {
   useEffect(() => { const t = setInterval(() => set((x) => x + 1), 30000); return () => clearInterval(t); }, []);
 }
 
-// Şehir adını Google'ın tanıdığı biçime çevir (aramada yanlış ülkeye/yakın yere gitmesin)
-const SEHIR_EN: Record<string, string> = { mekke: 'Makkah, Saudi Arabia', medine: 'Madinah, Saudi Arabia', cidde: 'Jeddah, Saudi Arabia', taif: 'Taif, Saudi Arabia' };
-const sehirEn = (s?: string) => { const k = (s || '').toLocaleLowerCase('tr').replace(/[^a-zçğıöşü]/g, ''); return SEHIR_EN[k] || s || ''; };
+// Haritada aç yalnızca konumu girilmiş yerlerde görünür (koordinat ya da harita bağlantısı).
 type OtelBilgi = { ad?: string; sehir?: string; lat?: number | string | null; lng?: number | string | null; konum?: string; giris?: string; cikis?: string };
-const koordinat = (t?: string) => (t && /-?\d+\.\d+\s*,\s*-?\d+\.\d+/.test(t) ? t.match(/-?\d+\.\d+\s*,\s*-?\d+\.\d+/)![0].replace(/\s/g, '') : '');
-function otelHedef(h: OtelBilgi) {
-  if (h.lat != null && h.lng != null && h.lat !== '' && (+h.lat || +h.lng)) return `${h.lat},${h.lng}`;
-  return koordinat(h.konum) || [h.ad, sehirEn(h.sehir)].filter(Boolean).join(', ');
+const KOOR = /-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+/;
+function konumAdresi(konum?: string | null, lat?: number | string | null, lng?: number | string | null): string {
+  if (lat != null && lng != null && lat !== '' && lng !== '' && (+lat || +lng)) return `https://www.google.com/maps/search/?api=1&query=${+lat},${+lng}`;
+  const t = (konum || '').trim();
+  if (!t) return '';
+  if (/^https:\/\//i.test(t)) return t;
+  const m = t.match(KOOR);
+  return m ? `https://www.google.com/maps/search/?api=1&query=${m[0].replace(/\s/g, '')}` : '';
 }
-function haritaAc(p: { yer?: string; konum?: string; tarih?: string }, oteller: OtelBilgi[] = []) {
-  let q = koordinat(p.konum);
-  // "Otel lobisi" gibi genel yerler: o gün kalınan otelin konumu/adı
-  if (!q && /otel|lobi|hotel/i.test(p.yer || '') && oteller.length) {
+const otelAdresi = (h: OtelBilgi) => konumAdresi(h.konum, h.lat, h.lng);
+// Program maddesi: kendi konumu; yoksa "otel/lobi" gibi genel yerlerde o günün otelinin konumu
+function maddeAdresi(p: { yer?: string; konum?: string; tarih?: string }, oteller: OtelBilgi[]) {
+  const a = konumAdresi(p.konum);
+  if (a) return a;
+  if (/otel|lobi|hotel/i.test(p.yer || '') && oteller.length) {
     const t = p.tarih || '';
     const h = oteller.find((o) => o.giris && o.cikis && t >= o.giris && t <= o.cikis) || oteller[0];
-    if (h?.ad) q = otelHedef(h);
+    return h ? otelAdresi(h) : '';
   }
-  if (!q) q = p.yer || '';
-  if (q) Linking.openURL('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q));
+  return '';
 }
 
 export default function Bugun() {
@@ -78,11 +81,14 @@ export default function Bugun() {
         <Kart etiket={`Sıradaki buluşma · ${gunEtiketi(sonraki.tarih, n.tarih)}`} vurgu>
           <Text style={{ color: R.beyaz, fontSize: 30, fontWeight: '800' }}>{sonraki.saat || '—'}</Text>
           <Text style={{ color: R.beyaz, fontSize: 18, fontWeight: '700' }}>{sonraki.baslik}</Text>
-          {sonraki.yer ? (
-            <Pressable onPress={() => haritaAc(sonraki, v.oteller || [])} accessibilityRole="link">
-              <Text style={{ color: R.goldp, fontSize: 15 }}>📍 {sonraki.yer}  ·  Haritada aç</Text>
-            </Pressable>
-          ) : null}
+          {sonraki.yer ? (() => {
+            const a = maddeAdresi(sonraki, v.oteller || []);
+            return a ? (
+              <Pressable onPress={() => Linking.openURL(a)} accessibilityRole="link">
+                <Text style={{ color: R.goldp, fontSize: 15 }}>📍 {sonraki.yer}  ·  Haritada aç</Text>
+              </Pressable>
+            ) : <Text style={{ color: R.goldp, fontSize: 15 }}>📍 {sonraki.yer}</Text>;
+          })() : null}
           {kalanYazi ? <Text style={{ color: R.goldl, fontSize: 14, fontWeight: '600' }}>{kalanYazi}</Text> : null}
         </Kart>
       ) : null}
@@ -96,12 +102,16 @@ export default function Bugun() {
 
       {(v.oteller || []).length ? (
         <Kart etiket="Otelleriniz">
-          {(v.oteller || []).map((h, k) => (
-            <Pressable key={k} onPress={() => haritaAc({ konum: otelHedef(h), yer: otelHedef(h) })} accessibilityRole="link" style={{ paddingVertical: 4 }}>
-              <Text style={s.govde}><Text style={{ fontWeight: '700' }}>{h.sehir}</Text> · {h.ad}</Text>
-              <Text style={s.ikinci}>{h.giris ? tarihYaz(h.giris) : ''}{h.cikis ? ' – ' + tarihYaz(h.cikis) : ''}  ·  Haritada aç</Text>
-            </Pressable>
-          ))}
+          {(v.oteller || []).map((h, k) => {
+              const a = otelAdresi(h);
+              const ic = (
+                <>
+                  <Text style={s.govde}><Text style={{ fontWeight: '700' }}>{h.sehir}</Text> · {h.ad}</Text>
+                  <Text style={s.ikinci}>{h.giris ? tarihYaz(h.giris) : ''}{h.cikis ? ' – ' + tarihYaz(h.cikis) : ''}{a ? '  ·  Haritada aç' : ''}</Text>
+                </>
+              );
+              return a ? <Pressable key={k} onPress={() => Linking.openURL(a)} accessibilityRole="link" style={{ paddingVertical: 4 }}>{ic}</Pressable> : <View key={k} style={{ paddingVertical: 4 }}>{ic}</View>;
+          })}
         </Kart>
       ) : null}
 
