@@ -180,6 +180,35 @@ export async function otelKonumlariCoz(oteller: OtelForm[]) {
   }
   return sorun;
 }
+// Ortak otel listesi (web paneliyle aynı): bütün gruplarda girilmiş oteller + yeni finans modülünde eklenen oteller.
+// Ayrı tablo yok; aynı şehir+ad bir kez, bilgisi en dolu (konumlu, en yeni) kayıt kullanılır.
+export type HavuzOteli = { ad: string; sehir: string; adres: string; adres_ar: string; tel: string; konum: string; lat?: number; lng?: number };
+export const otelSade = (s?: string | null) => String(s || '').replace(/[İIı]/g, 'i').replace(/[Şş]/g, 's').replace(/[Ğğ]/g, 'g').replace(/[Üü]/g, 'u').replace(/[Öö]/g, 'o').replace(/[Çç]/g, 'c').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+type HamOtel = { ad?: string; sehir?: string; adres?: string; adres_ar?: string; tel?: string; konum?: string; lat?: number; lng?: number };
+type FinansOteli = { ad?: string; sehir?: string; adres?: string; adresAr?: string; telefon?: string; harita?: string; konum?: string; durum?: string };
+export function otelHavuzuKur(gruplar: { oteller?: HamOtel[] | null; olusturma?: string | null }[], ekOteller: FinansOteli[]): HavuzOteli[] {
+  const m = new Map<string, HavuzOteli & { zaman: string }>();
+  const puan = (o: HavuzOteli) => (otelKoordinat(o) || o.konum ? 4 : 0) + (o.adres ? 1 : 0) + (o.adres_ar ? 1 : 0) + (o.tel ? 1 : 0);
+  const ekle = (o: HamOtel, zaman: string) => {
+    const ad = String(o.ad || '').trim(); if (!ad) return;
+    const x = { ad, sehir: String(o.sehir || '').trim(), adres: o.adres || '', adres_ar: o.adres_ar || '', tel: o.tel || '', konum: o.konum || '', lat: o.lat, lng: o.lng, zaman };
+    const a = otelSade(x.sehir) + '|' + otelSade(ad), v = m.get(a);
+    if (!v || puan(x) > puan(v) || (puan(x) === puan(v) && x.zaman > v.zaman)) m.set(a, x);
+  };
+  gruplar.forEach((g) => (Array.isArray(g.oteller) ? g.oteller : []).forEach((o) => ekle(o || {}, g.olusturma || '')));
+  ekOteller.filter((o) => o && o.durum !== 'iptal').forEach((o) => ekle({ ad: o.ad, sehir: o.sehir, adres: o.adres, adres_ar: o.adresAr, tel: o.telefon, konum: o.harita || o.konum }, ''));
+  return [...m.values()].map(({ zaman: _z, ...o }) => o).sort((a, b) => (a.sehir + a.ad).localeCompare(b.sehir + b.ad, 'tr'));
+}
+export async function otelHavuzu(finans: boolean): Promise<HavuzOteli[]> {
+  try {
+    const [g, f] = await Promise.all([
+      sb.from('kafileler').select('oteller,olusturma'),
+      finans ? sb.from('finans_belge').select('ekOteller:veri->ekOteller').eq('id', 3).maybeSingle() : Promise.resolve({ data: null }),
+    ]);
+    const ek = (f.data as { ekOteller?: FinansOteli[] } | null)?.ekOteller;
+    return otelHavuzuKur((g.data || []) as { oteller?: HamOtel[]; olusturma?: string }[], Array.isArray(ek) ? ek : []);
+  } catch { return []; }
+}
 export const geceSayisi = (g?: string, c?: string) => { if (!g || !c) return null; const n = Math.round((Date.parse(c + 'T12:00:00Z') - Date.parse(g + 'T12:00:00Z')) / 86400000); return n > 0 ? n : null; };
 export const YARISMA_KONULARI: Record<string, string> = { umre: 'Umre', hac: 'Hac', balkan: 'Balkan', ozbekistan: 'Özbekistan' };
 export const YORUM_KATEGORI: Record<string, string> = { umre: 'Umre', hac: 'Hac', kultur: 'Kültür turu', genel: 'Genel' };

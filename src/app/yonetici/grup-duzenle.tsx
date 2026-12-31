@@ -4,9 +4,10 @@ import { Pressable, Text, View } from 'react-native';
 import { FAlan, FSaat, FSecim, FTarih, Ikili } from '../../bilesen/form';
 import { Dugme, Ekran, Kart, s } from '../../bilesen/ortak';
 import { Hata, KucukDugme, Yukleniyor } from '../../bilesen/yonetim';
+import { useOturum } from '../../lib/oturum';
 import { R } from '../../lib/tema';
 import {
-  bildir, geceSayisi, GrupKayit, hataYazi, kafileKodUret, onayla, otelKonumlariCoz, otelKoordinat, OtelForm, programYapistir, ProgSatir, sb, TUR_TURLERI, YARISMA_KONULARI, yeniKimlik,
+  bildir, geceSayisi, GrupKayit, hataYazi, HavuzOteli, kafileKodUret, onayla, otelHavuzu, otelKonumlariCoz, otelKoordinat, OtelForm, otelSade, programYapistir, ProgSatir, sb, TUR_TURLERI, YARISMA_KONULARI, yeniKimlik,
 } from '../../lib/yonetim';
 
 type RehberRol = { user_id: string; ad: string | null; kullanici_adi: string | null };
@@ -28,6 +29,11 @@ export default function GrupDuzenle() {
   const [acikSatir, setAcikSatir] = useState<number | null>(null);
   const [bekle, setBekle] = useState(false);
   const [hata, setHata] = useState('');
+  const { finans } = useOturum();
+  const [havuz, setHavuz] = useState<HavuzOteli[]>([]);
+  const [oto, setOto] = useState<Record<number, Partial<OtelForm>>>({}); // listeden doldurulan alanlar (elle yazılan ezilmesin diye)
+
+  useEffect(() => { otelHavuzu(finans).then(setHavuz); }, [finans]);
 
   useEffect(() => {
     (async () => {
@@ -63,6 +69,19 @@ export default function GrupDuzenle() {
   if (!k) return <Ekran baslik={yeni ? 'Yeni grup' : 'Grubu düzenle'} geri={geri}>{hata ? <Hata yazi={hata} /> : <Yukleniyor />}</Ekran>;
   const d = (a: Partial<GrupKayit>) => setK({ ...k, ...a });
   const otelD = (i: number, a: Partial<OtelForm>) => setOteller(oteller.map((o, j) => (j === i ? { ...o, ...a } : o)));
+  // Ortak otel listesinden seçim: boş alanlar ve daha önce listeden dolan alanlar güncellenir, elle yazılan bilgiye dokunulmaz
+  const otelSec = (i: number, h: HavuzOteli) => {
+    const o = oteller[i], once = oto[i] || {}, yeni: Partial<OtelForm> = { ad: h.ad }, dolan: Partial<OtelForm> = {};
+    (['sehir', 'adres', 'adres_ar', 'tel'] as const).forEach((f) => { if (h[f] && (!o[f].trim() || o[f] === once[f])) { yeni[f] = h[f]; dolan[f] = h[f]; } });
+    if (h.konum && (!o.konum.trim() || o.konum === once.konum)) { yeni.konum = h.konum; dolan.konum = h.konum; const kk = otelKoordinat(h); yeni.lat = kk?.lat; yeni.lng = kk?.lng; }
+    otelD(i, yeni); setOto({ ...oto, [i]: dolan });
+  };
+  const oneriler = (o: OtelForm) => {
+    const a = otelSade(o.ad); if (a.length < 2) return [];
+    const sh = otelSade(o.sehir);
+    return havuz.filter((h) => otelSade(h.ad).includes(a) && !(otelSade(h.ad) === a && (!h.adres || h.adres === o.adres) && (!h.konum || h.konum === o.konum)))
+      .sort((x, y) => Number(otelSade(y.sehir) === sh) - Number(otelSade(x.sehir) === sh)).slice(0, 4);
+  };
   const satirD = (i: number, a: Partial<ProgSatir>) => setProgram(program.map((p, j) => (j === i ? { ...p, ...a } : p)));
 
   async function kaydet() {
@@ -163,14 +182,25 @@ export default function GrupDuzenle() {
       </Kart>
 
       <Kart etiket="Oteller">
+        <Text style={s.ikinci}>Otel adını yazınca daha önce kullanılan oteller çıkar; seçince adres, telefon ve konum dolar. Finans modülündeki otel listesiyle aynıdır.</Text>
         {oteller.map((o, i) => {
           const kk = otelKoordinat(o), gece = geceSayisi(o.giris, o.cikis);
           return (
             <View key={i} style={{ gap: 10, paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: R.cizgi }}>
               <Ikili>
                 <FAlan etiket="Şehir" value={o.sehir} onChangeText={(x) => otelD(i, { sehir: x })} autoCapitalize="words" />
-                <FAlan etiket="Otel adı" value={o.ad} onChangeText={(x) => otelD(i, { ad: x })} placeholder="Boşsa gösterilmez" autoCapitalize="characters" />
+                <FAlan etiket="Otel adı" value={o.ad} onChangeText={(x) => otelD(i, { ad: x })} placeholder="Yazın, listeden seçin" autoCapitalize="characters" />
               </Ikili>
+              {oneriler(o).length ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {oneriler(o).map((h) => (
+                    <Pressable key={h.sehir + '|' + h.ad} onPress={() => otelSec(i, h)} accessibilityRole="button"
+                      style={{ borderWidth: 1, borderColor: R.gold, borderRadius: 16, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: '#fffaf0' }}>
+                      <Text style={{ color: R.navy, fontSize: 13 }}>🏨 {h.ad}{h.sehir ? <Text style={{ color: R.soluk }}> · {h.sehir}</Text> : null}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
               <FAlan etiket="Adres" value={o.adres} onChangeText={(x) => otelD(i, { adres: x })} />
               <FAlan etiket="Adres (yerel dilde – taksiye göstermek için)" value={o.adres_ar} onChangeText={(x) => otelD(i, { adres_ar: x })} />
               <FAlan etiket="Resepsiyon telefonu" value={o.tel} onChangeText={(x) => otelD(i, { tel: x })} keyboardType="phone-pad" placeholder="+966 ..." />
@@ -181,7 +211,7 @@ export default function GrupDuzenle() {
                 <FTarih etiket="Otele giriş" deger={o.giris} degis={(v) => otelD(i, { giris: v || undefined })} />
                 <FTarih etiket="Otelden çıkış" deger={o.cikis} degis={(v) => otelD(i, { cikis: v || undefined })} />
               </Ikili>
-              <View style={s.satir}><Text style={s.ikinci}>{gece ? gece + ' gece' : ''}</Text><KucukDugme yazi="Oteli kaldır" tehlike onPress={() => setOteller(oteller.filter((_, j) => j !== i))} /></View>
+              <View style={s.satir}><Text style={s.ikinci}>{gece ? gece + ' gece' : ''}</Text><KucukDugme yazi="Oteli kaldır" tehlike onPress={() => { setOteller(oteller.filter((_, j) => j !== i)); setOto({}); }} /></View>
             </View>
           );
         })}
