@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { oku, sil, yaz } from './depo';
 import { pushJetonu } from './bildirim';
-import { biletlerim, kafileGetir, Kafile, Kisi, pushKaydet } from './sunucu';
+import { biletlerim, kafileGetir, Kafile, Kisi, KisiPaketi, misafirPaketim, ProgramMaddesi, pushKaydet } from './sunucu';
 import { alarmlariKur, AlarmAyar, VARSAYILAN_ALARM } from './alarmlar';
 
 // Misafir oturumu: grup kodu + erişim anahtarları (web uygulamasındaki kafile-kod / kafile-kisi-* karşılığı)
@@ -11,6 +11,7 @@ type Durum = {
   erisim: string[];
   veri: Kafile | null;
   kisiler: Kisi[] | null;
+  paketler: KisiPaketi[] | null; // yeni finans modülünden kişinin paketi (yoksa boş)
   guncelleme: number | null;
   cevrimdisi: boolean;
   kapali?: boolean; // grup pasife alınmış ya da silinmiş
@@ -33,7 +34,7 @@ export const useMisafir = () => {
 };
 
 export function MisafirSaglayici({ children }: { children: React.ReactNode }) {
-  const [d, setD] = useState<Durum>({ hazir: false, kod: null, erisim: [], veri: null, kisiler: null, guncelleme: null, cevrimdisi: false, alarm: VARSAYILAN_ALARM });
+  const [d, setD] = useState<Durum>({ hazir: false, kod: null, erisim: [], veri: null, kisiler: null, paketler: null, guncelleme: null, cevrimdisi: false, alarm: VARSAYILAN_ALARM });
 
   // Açılışta: telefondaki son veriyle hemen göster, sonra sunucudan tazele
   useEffect(() => {
@@ -42,23 +43,30 @@ export function MisafirSaglayici({ children }: { children: React.ReactNode }) {
       const erisim = await oku<string[]>('erisim', []);
       const veri = kod ? await oku<Kafile | null>('veri-' + kod, null) : null;
       const kisiler = kod ? await oku<Kisi[] | null>('kisiler-' + kod, null) : null;
+      const paketler = kod ? await oku<KisiPaketi[] | null>('paketler-' + kod, null) : null;
       const guncelleme = await oku<number | null>('guncelleme', null);
       const alarm = await oku<AlarmAyar>('alarm', VARSAYILAN_ALARM);
-      setD((x) => ({ ...x, hazir: true, kod, erisim, veri, kisiler, guncelleme, alarm: { ...VARSAYILAN_ALARM, ...alarm } }));
+      setD((x) => ({ ...x, hazir: true, kod, erisim, veri, kisiler, paketler, guncelleme, alarm: { ...VARSAYILAN_ALARM, ...alarm } }));
     })();
   }, []);
 
   const tazele = useCallback(async (kod: string, erisim: string[], alarm: AlarmAyar) => {
     try {
-      const veri = await kafileGetir(kod);
+      const ham = await kafileGetir(kod);
       // Grup pasife alındıysa ya da silindiyse sunucu boş döner: misafir bilgilendirilir
-      if (!veri) { setD((x) => ({ ...x, veri: null, kisiler: [], cevrimdisi: false, kapali: true })); return; }
+      if (!ham) { setD((x) => ({ ...x, veri: null, kisiler: [], paketler: [], cevrimdisi: false, kapali: true })); return; }
       const kisiler = erisim.length ? await biletlerim(kod, erisim) : [];
+      // Paket bilgisi ek bilgidir: alınamazsa (eski sunucu, ağ hatası) son bilinen hâli kalır, ekranlar etkilenmez
+      let paketler: KisiPaketi[] | null = null;
+      if (erisim.length) { try { const r = await misafirPaketim(kod, erisim); if (Array.isArray(r)) paketler = r; } catch { /* sessizce atla */ } } else paketler = [];
+      if (paketler === null) paketler = await oku<KisiPaketi[] | null>('paketler-' + kod, null);
+      const veri = programaPaketiEkle(ham, paketler);
       const t = Date.now();
       await yaz('veri-' + kod, veri);
       await yaz('kisiler-' + kod, kisiler);
+      await yaz('paketler-' + kod, paketler);
       await yaz('guncelleme', t);
-      setD((x) => ({ ...x, veri, kisiler, guncelleme: t, cevrimdisi: false, kapali: false }));
+      setD((x) => ({ ...x, veri, kisiler, paketler, guncelleme: t, cevrimdisi: false, kapali: false }));
       if (veri) alarmlariKur(veri, alarm).catch(() => {});
     } catch {
       setD((x) => ({ ...x, cevrimdisi: true }));
@@ -82,7 +90,7 @@ export function MisafirSaglayici({ children }: { children: React.ReactNode }) {
     const l = erisim ? [erisim] : [];
     await yaz('kod', kod);
     await yaz('erisim', l);
-    setD((x) => ({ ...x, kod, erisim: l, veri: null, kisiler: null }));
+    setD((x) => ({ ...x, kod, erisim: l, veri: null, kisiler: null, paketler: null }));
   }, []);
 
   const kisiEkle = useCallback(async (e: string) => {
@@ -100,10 +108,10 @@ export function MisafirSaglayici({ children }: { children: React.ReactNode }) {
   }, [d.erisim, d.kod, d.alarm, tazele]);
 
   const cikis = useCallback(async () => {
-    if (d.kod) { await sil('veri-' + d.kod); await sil('kisiler-' + d.kod); }
+    if (d.kod) { await sil('veri-' + d.kod); await sil('kisiler-' + d.kod); await sil('paketler-' + d.kod); }
     await sil('kod'); await sil('erisim');
     alarmlariKur(null, d.alarm).catch(() => {});
-    setD((x) => ({ ...x, kod: null, erisim: [], veri: null, kisiler: null }));
+    setD((x) => ({ ...x, kod: null, erisim: [], veri: null, kisiler: null, paketler: null }));
   }, [d.kod, d.alarm]);
 
   const yenile = useCallback(async () => { if (d.kod) await tazele(d.kod, d.erisim, d.alarm); }, [d.kod, d.erisim, d.alarm, tazele]);
@@ -116,6 +124,19 @@ export function MisafirSaglayici({ children }: { children: React.ReactNode }) {
 
   const deger = useMemo(() => ({ ...d, girisYap, kisiEkle, kisiKaldir, cikis, yenile, alarmAyarla }), [d, girisYap, kisiEkle, kisiKaldir, cikis, yenile, alarmAyarla]);
   return <B.Provider value={deger}>{children}</B.Provider>;
+}
+
+// Grubun ortak programına, bu telefondaki kişilerin paketlerine özel satırları ekler (tekrarsız, tarihe göre).
+// Böylece Bugün ekranı, hatırlatmalar ve harita pakete özel satırları da kapsar. Paket yoksa program aynen kalır.
+function programaPaketiEkle(v: Kafile, paketler: KisiPaketi[] | null): Kafile {
+  const ek: ProgramMaddesi[] = [];
+  (paketler || []).forEach((p) => (p.program || []).forEach((x) => { if (x && x.tarih && x.baslik) ek.push({ tarih: x.tarih, saat: x.saat || undefined, baslik: x.baslik, yer: x.yer || undefined, konum: x.konum || undefined }); }));
+  if (!ek.length) return v;
+  const anahtar = (p: ProgramMaddesi) => `${p.tarih}|${p.saat || ''}|${p.baslik}`;
+  const gor = new Set((v.program || []).map(anahtar));
+  const yeni = ek.filter((p) => { const a = anahtar(p); if (gor.has(a)) return false; gor.add(a); return true; });
+  if (!yeni.length) return v;
+  return { ...v, program: [...(v.program || []), ...yeni].sort((a, b) => (a.tarih + (a.saat || '')).localeCompare(b.tarih + (b.saat || ''))) };
 }
 
 export const kutsalMi = (v: Kafile | null) => !v || v.tur_turu !== 'kultur';

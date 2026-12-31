@@ -32,6 +32,20 @@ export const misafirEkle = (kod: string, kullanici: string, sifre: string, erisi
   rpc<GirisSonucu>('misafir_ekle', { p_kod: kod, p_kullanici: kullanici, p_sifre: sifre, p_erisim: erisim });
 export const biletlerim = (kod: string, erisim: string[]) => rpc<Kisi[]>('biletlerim', { p_kod: kod, p_erisim: erisim });
 
+// Yeni finans modülü: kişinin kendi paketi (otel, tarih, oda, uçuş, dahil hizmetler) ve pakete özel program.
+// Sunucuda filtrelenir; fiyat/maliyet gelmez. Pasif grupta ya da paket tanımlı değilse boş döner.
+export type PaketOteli = { ad: string; adres?: string; adresAr?: string; telefon?: string; konum?: string } | null;
+export type PaketKonaklama = { otel: PaketOteli; giris?: string; cikis?: string; odaNo?: string };
+export type PaketUcus = { no?: string; guzergah?: string; tarih?: string; kalkis?: string; varis?: string };
+export type Paket = {
+  ad: string; sure?: number | string | null; gidis?: string; donus?: string;
+  mekke?: PaketKonaklama; medine?: PaketKonaklama; gidisUcusu?: PaketUcus; donusUcusu?: PaketUcus;
+  hizmetler?: string[]; not?: string;
+};
+export type PaketProgram = ProgramMaddesi & { aciklama?: string };
+export type KisiPaketi = { erisim: string; paket: Paket | null; program: PaketProgram[] };
+export const misafirPaketim = (kod: string, erisim: string[]) => rpc<KisiPaketi[]>('misafir_paketim', { p_kod: kod, p_erisim: erisim });
+
 export function girisHataMetni(h?: string): string {
   return h === 'bekle' ? 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar deneyin ya da rehberinize sorun.'
     : h === 'oda' ? 'Bu kişi sizinle aynı odada görünmüyor. Yalnızca oda arkadaşlarınızı ekleyebilirsiniz; farklıysa rehberinize sorun.'

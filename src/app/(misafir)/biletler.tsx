@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { Alan, Bos, Dugme, Ekran, Kart, s } from '../../bilesen/ortak';
 import { Qr } from '../../bilesen/Qr';
+import { PaketKarti } from '../../bilesen/PaketKarti';
 import { kutsalMi, useMisafir } from '../../lib/misafir';
 import { Bilet, girisHataMetni, girisKodsuz, Kisi, misafirEkle } from '../../lib/sunucu';
 import { R } from '../../lib/tema';
@@ -39,6 +40,7 @@ export default function Biletler() {
               <Pressable onPress={() => m.kisiKaldir(k.erisim)} accessibilityRole="button"><Text style={{ color: R.soluk, fontSize: 13 }}>Bu telefondan kaldır</Text></Pressable>
             ) : null}
           </View>
+          <PaketKarti kp={(m.paketler || []).find((x) => x.erisim.toLowerCase() === k.erisim.toLowerCase())} />
           {odalar(k).length ? (
             <Kart etiket="🏨 Odanız">
               {odalar(k).map((o) => (
