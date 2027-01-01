@@ -91,6 +91,19 @@ export const konumBirak = (kod: string, erisim: string) => rpc<boolean>('konum_b
 export type Toplanma = { id: number; saat: string; yer: string; lat: number | null; lng: number | null; aciklama: string | null; yazan: string | null };
 export const toplanmaGetir = (kod: string) => rpc<Toplanma | null>('toplanma_getir', { p_kod: kod });
 
+// ── Tur sonrası (grup pasife alınınca): yalnız hatıra bilgisi — otel, program, bilet, duyuru gelmez ──
+export type TurSonrasi = { ad: string; baslangic: string | null; bitis: string | null; tur_turu: string | null; rehber_ad: string | null; yorum_link: string | null; aktif: boolean; kisiler: string[] };
+export const misafirTurSonrasi = (kod: string, erisim: string[]) => rpc<TurSonrasi | null>('misafir_tur_sonrasi', { p_kod: kod, p_erisim: erisim });
+// Sitedeki yayındaki, henüz başlamamış turlar (sitenin kendi listesi; ayrıca veri girilmez)
+export type YaklasanTur = { id: string; kategori: string; baslik: string; tarih: string | null; donus_tarihi: string | null; sure: string | null };
+export async function yaklasanTurlar(bugun: string): Promise<YaklasanTur[]> {
+  const r = await fetch(`${SB_URL}/rest/v1/turlar?select=id,kategori,baslik,tarih,donus_tarihi,sure&aktif=eq.true&tarih=gte.${encodeURIComponent(bugun)}&order=tarih.asc&limit=6`, {
+    headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` },
+  });
+  if (!r.ok) throw new Error('turlar alınamadı');
+  return r.json();
+}
+
 // ── Dualar (yönetici panelinden girilir; telefonda saklanır, internetsiz açılır) ──
 export type Dua = { id: number; kategori: string; baslik: string; arapca: string | null; okunus: string | null; anlam: string | null; aciklama: string | null; tur_turleri: string[]; sira: number };
 export async function dualarGetir(): Promise<Dua[]> {

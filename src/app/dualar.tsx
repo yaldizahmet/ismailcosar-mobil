@@ -16,7 +16,7 @@ function turTipi(tur?: string | null) { return tur === 'hac' ? 'hac' : tur === '
 export default function Dualar() {
   const m = useMisafir();
   const i = useSafeAreaInsets();
-  const tip = turTipi(m.veri?.tur_turu);
+  const tip = turTipi(m.veri?.tur_turu ?? m.sonra?.tur_turu);
   const [l, setL] = useState<Dua[] | null>(null);
   const [kat, setKat] = useState<string | null>(null);
   const [acik, setAcik] = useState<number | null>(null);

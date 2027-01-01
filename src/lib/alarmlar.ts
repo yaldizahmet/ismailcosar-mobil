@@ -10,6 +10,7 @@ export type AlarmAyar = {
   namaz: Vakit[];            // hangi vakitler
   namazDk: number;           // vakitten kaç dakika önce (0 = vakit girince)
   ilaclar?: Ilac[];          // ilaç hatırlatmaları — yalnızca bu telefonda saklanır, sunucuya gitmez
+  konum?: { enlem: number; boylam: number; ad: string } | null; // tur sonrası: namaz hatırlatması bulunduğu yere göre (yalnız bu telefonda)
 };
 // Her gün, telefonun o anki saatine göre çalar (yurt dışında telefon saati değişince ona uyar).
 export type Ilac = { id: string; ad: string; saatler: string[]; aktif: boolean };
@@ -45,7 +46,8 @@ function gununSehri(v: Kafile, tarih: string): keyof typeof SEHIRLER {
 
 export type Plan = { an: Date; baslik: string; metin: string };
 
-export function alarmPlani(v: Kafile, a: AlarmAyar, simdiAn: Date = new Date()): Plan[] {
+export function alarmPlani(v: Kafile | null, a: AlarmAyar, simdiAn: Date = new Date()): Plan[] {
+  if (!v) return konumNamazPlani(a, simdiAn);
   const kutsal = v.tur_turu !== 'kultur';
   const bugun = simdi(kutsal, simdiAn).tarih;
   const son = gunEkle(bugun, GUN);
@@ -74,12 +76,33 @@ export function alarmPlani(v: Kafile, a: AlarmAyar, simdiAn: Date = new Date()):
   return l.filter((x) => x.an.getTime() > simdiAn.getTime() + 30000).sort((p, q) => p.an.getTime() - q.an.getTime()).slice(0, AZAMI);
 }
 
-// Öncekileri silip yeniden kurar. v=null → hepsini kaldır (çıkış).
+// Tur sonrası (grup kapandı): seçilen vakitler, bulunduğu yere göre (telefonun saat dilimiyle) hesaplanır.
+function konumNamazPlani(a: AlarmAyar, simdiAn: Date): Plan[] {
+  const k = a.konum;
+  if (!k || !a.namaz.length) return [];
+  const l: Plan[] = [];
+  const bugun = simdi(false, simdiAn).tarih;
+  for (let i = 0; i <= GUN; i++) {
+    const t = gunEkle(bugun, i), x = t.split('-');
+    const dilim = -new Date(+x[0], +x[1] - 1, +x[2], 12).getTimezoneOffset() / 60;
+    const vk = namazVakitleri({ y: +x[0], m: +x[1], g: +x[2] }, k.enlem, k.boylam, dilim, ramazanMi(simdiAn), 'yerel');
+    VAKIT_ADLARI.filter(([kk]) => a.namaz.includes(kk)).forEach(([kk, ad]) => {
+      const vakit = anTarihi(t, vk[kk] * 60, false);
+      const an = new Date(vakit.getTime() - a.namazDk * 60000);
+      const saat = vakit.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+      l.push({ an, baslik: `${ad} vakti${a.namazDk ? ' yaklaşıyor' : ''}`, metin: `${k.ad} · ${saat}${a.namazDk ? ` (${a.namazDk} dk sonra)` : ''}` });
+    });
+  }
+  return l.filter((p) => p.an.getTime() > simdiAn.getTime() + 30000).sort((p, q) => p.an.getTime() - q.an.getTime()).slice(0, AZAMI);
+}
+
+// Öncekileri silip yeniden kurar. v=null ve konum yok → hepsini kaldır (çıkış). v=null ve konum var → tur sonrası (ilaç + yerel namaz).
 export async function alarmlariKur(v: Kafile | null, a: AlarmAyar): Promise<number> {
+  const sonra = !v && !!a.konum;
   if (Platform.OS === 'web') return 0;
   await Notifications.cancelAllScheduledNotificationsAsync();
   const ilacSaatleri = (a.ilaclar || []).filter((x) => x.aktif && x.ad.trim()).flatMap((x) => x.saatler.map((st) => ({ ad: x.ad.trim(), st })));
-  if (!v || (!a.program && !a.namaz.length && !ilacSaatleri.length)) return 0;
+  if ((!v && !sonra) || (!a.program && !a.namaz.length && !ilacSaatleri.length)) return 0;
   const izin = await Notifications.getPermissionsAsync();
   if (!izin.granted) return 0;
   // İlaçlar günlük tekrarlı tek kayıt olarak kurulur; kalan yer program/namaz için.

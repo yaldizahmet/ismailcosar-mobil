@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { oku, sil, yaz } from './depo';
 import { pushJetonu } from './bildirim';
-import { biletlerim, kafileGetir, Kafile, Kisi, KisiPaketi, misafirPaketim, ProgramMaddesi, pushKaydet } from './sunucu';
+import { biletlerim, kafileGetir, Kafile, Kisi, KisiPaketi, misafirPaketim, misafirTurSonrasi, ProgramMaddesi, pushKaydet, TurSonrasi } from './sunucu';
 import { alarmlariKur, AlarmAyar, VARSAYILAN_ALARM } from './alarmlar';
 
 // Misafir oturumu: grup kodu + erişim anahtarları (web uygulamasındaki kafile-kod / kafile-kisi-* karşılığı)
@@ -15,6 +15,7 @@ type Durum = {
   guncelleme: number | null;
   cevrimdisi: boolean;
   kapali?: boolean; // grup pasife alınmış ya da silinmiş
+  sonra?: TurSonrasi | null; // kapalı grupta tur sonrası modu (hatıra bilgisi); grup silinmişse null
   alarm: AlarmAyar;
 };
 type Baglam = Durum & {
@@ -45,8 +46,9 @@ export function MisafirSaglayici({ children }: { children: React.ReactNode }) {
       const kisiler = kod ? await oku<Kisi[] | null>('kisiler-' + kod, null) : null;
       const paketler = kod ? await oku<KisiPaketi[] | null>('paketler-' + kod, null) : null;
       const guncelleme = await oku<number | null>('guncelleme', null);
+      const sonra = kod && !veri ? await oku<TurSonrasi | null>('sonra-' + kod, null) : null;
       const alarm = await oku<AlarmAyar>('alarm', VARSAYILAN_ALARM);
-      setD((x) => ({ ...x, hazir: true, kod, erisim, veri, kisiler, paketler, guncelleme, alarm: { ...VARSAYILAN_ALARM, ...alarm } }));
+      setD((x) => ({ ...x, hazir: true, kod, erisim, veri, kisiler, paketler, guncelleme, ...(sonra ? { kapali: true, sonra } : {}), alarm: { ...VARSAYILAN_ALARM, ...alarm } }));
     })();
   }, []);
 
@@ -54,7 +56,16 @@ export function MisafirSaglayici({ children }: { children: React.ReactNode }) {
     try {
       const ham = await kafileGetir(kod);
       // Grup pasife alındıysa ya da silindiyse sunucu boş döner: misafir bilgilendirilir
-      if (!ham) { setD((x) => ({ ...x, veri: null, kisiler: [], paketler: [], cevrimdisi: false, kapali: true })); return; }
+      if (!ham) {
+        // Tur sonrası modu: uygulama kapanmaz; hatıra bilgisi, vakitler, dualar ve yaklaşan turlar kalır
+        let sonra: TurSonrasi | null = null;
+        try { sonra = await misafirTurSonrasi(kod, erisim); } catch { sonra = await oku<TurSonrasi | null>('sonra-' + kod, null); }
+        await sil('veri-' + kod); await sil('kisiler-' + kod); await sil('paketler-' + kod);
+        if (sonra) await yaz('sonra-' + kod, sonra); else await sil('sonra-' + kod);
+        setD((x) => ({ ...x, veri: null, kisiler: [], paketler: [], cevrimdisi: false, kapali: true, sonra }));
+        alarmlariKur(null, alarm).catch(() => {});
+        return;
+      }
       const kisiler = erisim.length ? await biletlerim(kod, erisim) : [];
       // Paket bilgisi ek bilgidir: alınamazsa (eski sunucu, ağ hatası) son bilinen hâli kalır, ekranlar etkilenmez
       let paketler: KisiPaketi[] | null = null;
@@ -66,7 +77,8 @@ export function MisafirSaglayici({ children }: { children: React.ReactNode }) {
       await yaz('kisiler-' + kod, kisiler);
       await yaz('paketler-' + kod, paketler);
       await yaz('guncelleme', t);
-      setD((x) => ({ ...x, veri, kisiler, paketler, guncelleme: t, cevrimdisi: false, kapali: false }));
+      setD((x) => ({ ...x, veri, kisiler, paketler, guncelleme: t, cevrimdisi: false, kapali: false, sonra: null }));
+      sil('sonra-' + kod).catch(() => {});
       if (veri) alarmlariKur(veri, alarm).catch(() => {});
     } catch {
       setD((x) => ({ ...x, cevrimdisi: true }));
@@ -90,7 +102,7 @@ export function MisafirSaglayici({ children }: { children: React.ReactNode }) {
     const l = erisim ? [erisim] : [];
     await yaz('kod', kod);
     await yaz('erisim', l);
-    setD((x) => ({ ...x, kod, erisim: l, veri: null, kisiler: null, paketler: null }));
+    setD((x) => ({ ...x, kod, erisim: l, veri: null, kisiler: null, paketler: null, kapali: false, sonra: null }));
   }, []);
 
   const kisiEkle = useCallback(async (e: string) => {
@@ -108,10 +120,10 @@ export function MisafirSaglayici({ children }: { children: React.ReactNode }) {
   }, [d.erisim, d.kod, d.alarm, tazele]);
 
   const cikis = useCallback(async () => {
-    if (d.kod) { await sil('veri-' + d.kod); await sil('kisiler-' + d.kod); await sil('paketler-' + d.kod); }
+    if (d.kod) { await sil('veri-' + d.kod); await sil('kisiler-' + d.kod); await sil('paketler-' + d.kod); await sil('sonra-' + d.kod); }
     await sil('kod'); await sil('erisim');
-    alarmlariKur(null, d.alarm).catch(() => {});
-    setD((x) => ({ ...x, kod: null, erisim: [], veri: null, kisiler: null, paketler: null }));
+    alarmlariKur(null, { ...d.alarm, konum: null }).catch(() => {}); // çıkışta bütün hatırlatmalar kalkar
+    setD((x) => ({ ...x, kod: null, erisim: [], veri: null, kisiler: null, paketler: null, kapali: false, sonra: null }));
   }, [d.kod, d.alarm]);
 
   const yenile = useCallback(async () => { if (d.kod) await tazele(d.kod, d.erisim, d.alarm); }, [d.kod, d.erisim, d.alarm, tazele]);
@@ -120,7 +132,8 @@ export function MisafirSaglayici({ children }: { children: React.ReactNode }) {
     await yaz('alarm', a);
     setD((x) => ({ ...x, alarm: a }));
     if (d.veri) await alarmlariKur(d.veri, a);
-  }, [d.veri]);
+    else if (d.kapali) await alarmlariKur(null, a); // tur sonrası: ilaç + bulunduğu yere göre namaz
+  }, [d.veri, d.kapali]);
 
   const deger = useMemo(() => ({ ...d, girisYap, kisiEkle, kisiKaldir, cikis, yenile, alarmAyarla }), [d, girisYap, kisiEkle, kisiKaldir, cikis, yenile, alarmAyarla]);
   return <B.Provider value={deger}>{children}</B.Provider>;

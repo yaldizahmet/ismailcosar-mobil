@@ -28,6 +28,7 @@ export default function Vakitler() {
   const [konum, setKonum] = useState<Konum | null>(null);
   const [konumDurum, setKonumDurum] = useState<'yok' | 'aliniyor' | 'hata' | 'tamam'>('yok');
   const kutsal = kutsalMi(m.veri);
+  const sonraMod = !!m.kapali && !m.veri; // tur sonrası: bulunduğu yer, hatırlatmalar da ona göre
   const nS = simdi(true);
   // Program tarihleri içinde: otel programına göre Mekke/Medine. Dışında (yola çıkmadan önce, dönüşten sonra): bulunduğu yer.
   const yolda = !!m.veri && nS.tarih >= m.veri.baslangic && nS.tarih <= m.veri.bitis;
@@ -48,6 +49,7 @@ export default function Vakitler() {
       } catch { /* adres bulunamazsa genel ad kalır */ }
       const yeni = { enlem: k.coords.latitude, boylam: k.coords.longitude, ad };
       setKonum(yeni); setKonumDurum('tamam');
+      if (sonraMod && m.alarm.namaz.length) m.alarmAyarla({ ...m.alarm, konum: yeni }).catch(() => {});
       AsyncStorage.setItem(KONUM_ANAHTAR, JSON.stringify(yeni)).catch(() => {});
     } catch { setKonumDurum('hata'); }
   }
@@ -74,7 +76,7 @@ export default function Vakitler() {
     siraAd = 'İmsak (yarın)'; siraSaat = saatYaz(vy.imsak); kalan = vy.imsak * 60 + 1440 - n.dk;
   }
   const a = m.alarm;
-  const plan = m.veri ? alarmPlani(m.veri, a) : [];
+  const plan = m.veri ? alarmPlani(m.veri, a) : sonraMod ? alarmPlani(null, a) : [];
 
   async function degistir(yeni: typeof a) {
     if (Platform.OS !== 'web' && (yeni.program || yeni.namaz.length)) {
@@ -84,7 +86,10 @@ export default function Vakitler() {
     }
     await m.alarmAyarla(yeni);
   }
-  const vakitAc = (k: Vakit, ac: boolean) => degistir({ ...a, namaz: ac ? [...a.namaz, k] : a.namaz.filter((x) => x !== k) });
+  const vakitAc = (k: Vakit, ac: boolean) => {
+    if (sonraMod && ac && !konum) { setIzinUyari('Bulunduğunuz yerin vakitlerine göre hatırlatma için önce konum izni verin (yukarıdaki 📍 Konumum).'); return; }
+    degistir({ ...a, namaz: ac ? [...a.namaz, k] : a.namaz.filter((x) => x !== k), ...(sonraMod ? { konum } : {}) });
+  };
 
   return (
     <Ekran baslik="Namaz Vakitleri" alt={`${yer.ad} · ${tarihYaz(n.tarih)} · ${etkin === 'konum' ? 'yerel saat' : 'Suudi Arabistan saati'}`}>
@@ -112,14 +117,14 @@ export default function Vakitler() {
             <Text style={[s.govde, sira && sira[0] === k && { fontWeight: '800', color: R.gold }]}>{ad}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <Text style={{ fontSize: 20, fontWeight: '700', color: R.navy }}>{saatYaz(vk[k])}</Text>
-              {kutsal && Platform.OS !== 'web' ? <Switch value={a.namaz.includes(k)} onValueChange={(v) => vakitAc(k, v)} accessibilityLabel={`${ad} hatırlatması`} trackColor={{ true: R.gold }} /> : null}
+              {(kutsal || sonraMod) && Platform.OS !== 'web' ? <Switch value={a.namaz.includes(k)} onValueChange={(v) => vakitAc(k, v)} accessibilityLabel={`${ad} hatırlatması`} trackColor={{ true: R.gold }} /> : null}
             </View>
           </View>
         ))}
         <Text style={s.ikinci}>{etkin === 'konum'
           ? 'Bulunduğunuz yere göre hesaplanır (imsak 18°, yatsı 17°); resmi takvimle birkaç dakika fark olabilir.'
           : `Ümmü'l-Kurâ takvimi (Mekke ve Medine'de resmi). ${ram ? 'Ramazan: yatsı akşamdan 2 saat sonra.' : ''}`}
-          {yolda ? '' : ' Yolculuk günlerinde otomatik olarak programdaki şehrin vakitlerine geçer.'}</Text>
+          {yolda || sonraMod ? '' : ' Yolculuk günlerinde otomatik olarak programdaki şehrin vakitlerine geçer.'}</Text>
       </Kart>
 
       {Platform.OS !== 'web' ? <Kible /> : null}
@@ -127,12 +132,16 @@ export default function Vakitler() {
       {Platform.OS !== 'web' ? (
         <Kart etiket="Hatırlatmalar">
           <Text style={s.ikinci}>Hatırlatmalar telefonunuza kurulur; internet olmasa da, uygulama kapalıyken de çalar.</Text>
-          <View style={s.satir}>
-            <Text style={s.govde}>Program ve buluşmalar</Text>
-            <Switch value={a.program} onValueChange={(v) => degistir({ ...a, program: v })} trackColor={{ true: R.gold }} accessibilityLabel="Program hatırlatması" />
-          </View>
-          <Secenek etiket="Buluşmadan önce" deger={a.programDk} secenekler={[15, 30, 60]} onSec={(d) => degistir({ ...a, programDk: d })} />
-          <Text style={s.ikinci}>Namaz hatırlatmaları yolculuk günlerinde, programdaki şehrin (Mekke/Medine) vakitlerine göre çalar.</Text>
+          {sonraMod ? null : (
+            <>
+              <View style={s.satir}>
+                <Text style={s.govde}>Program ve buluşmalar</Text>
+                <Switch value={a.program} onValueChange={(v) => degistir({ ...a, program: v })} trackColor={{ true: R.gold }} accessibilityLabel="Program hatırlatması" />
+              </View>
+              <Secenek etiket="Buluşmadan önce" deger={a.programDk} secenekler={[15, 30, 60]} onSec={(d) => degistir({ ...a, programDk: d })} />
+            </>
+          )}
+          <Text style={s.ikinci}>{sonraMod ? 'Vakitlerin yanındaki düğmeyle namaz hatırlatmasını açın; bulunduğunuz yerin vakitlerine göre çalar.' : 'Namaz hatırlatmaları yolculuk günlerinde, programdaki şehrin (Mekke/Medine) vakitlerine göre çalar.'}</Text>
           <Secenek etiket="Namaz vaktinden önce" deger={a.namazDk} secenekler={[0, 10, 20, 30]} onSec={(d) => degistir({ ...a, namazDk: d })} />
           {izinUyari ? <Text style={{ color: R.kirmizi, fontSize: 14 }}>{izinUyari}</Text> : null}
           <Text style={s.ikinci}>{plan.length ? `Önümüzdeki günler için ${plan.length} hatırlatma kurulu. İlki: ${plan[0].baslik} (${plan[0].an.toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})` : 'Kurulu hatırlatma yok.'}</Text>

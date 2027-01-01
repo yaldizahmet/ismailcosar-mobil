@@ -4,7 +4,7 @@ import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, Vie
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Alan, Dugme, Kart, s } from '../bilesen/ortak';
 import { useMisafir } from '../lib/misafir';
-import { girisHataMetni, girisKodsuz, kafileGetir } from '../lib/sunucu';
+import { girisHataMetni, girisKodsuz, kafileGetir, misafirTurSonrasi } from '../lib/sunucu';
 import { R } from '../lib/tema';
 
 export default function Giris() {
@@ -37,7 +37,12 @@ export default function Giris() {
     try {
       const v = await kafileGetir(k);
       if (v && v.kod) { await m.girisYap(v.kod, null); router.replace('/bugun'); }
-      else setHata('Bu kodla aktif bir grup bulunamadı. Rehberinizin gönderdiği kodu kontrol edin.');
+      else {
+        // Yolculuğu bitmiş (pasif) grup: tur sonrası moduyla girilir
+        const s = await misafirTurSonrasi(k, []).catch(() => null);
+        if (s) { await m.girisYap(k, null); router.replace('/bugun'); }
+        else setHata('Bu kodla bir grup bulunamadı. Rehberinizin gönderdiği kodu kontrol edin.');
+      }
     } catch { setHata('Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'); }
     setBekle(false);
   }

@@ -15,6 +15,9 @@ export default function MisafirDuzen() {
   if (m.hazir && !m.kod) return <Redirect href="/giris" />;
   const kutsal = kutsalMi(m.veri);
   const okunmamis = (m.veri?.duyurular || []).filter((d) => d.onemli).length;
+  // Tur sonrası (grup kapandı): yalnız Ana sayfa (hatıra, dualar, turlar) ve Vakit
+  const sonra = !!m.kapali && !m.veri;
+  const gizle = sonra ? null : undefined;
   return (
     <Tabs screenOptions={{
       headerShown: false,
@@ -23,13 +26,13 @@ export default function MisafirDuzen() {
       tabBarStyle: { backgroundColor: R.beyaz, borderTopColor: R.cizgi, height: 64 + alt, paddingBottom: 8 + alt, paddingTop: 6 },
       tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
     }}>
-      <Tabs.Screen name="bugun" options={{ title: 'Bugün', tabBarIcon: ikon('🏠') }} />
-      <Tabs.Screen name="biletler" options={{ title: 'Bilet', tabBarIcon: ikon('🎫') }} />
-      <Tabs.Screen name="duyurular" options={{ title: 'Duyuru', tabBarIcon: ikon('📣'), tabBarBadge: okunmamis || undefined }} />
-      <Tabs.Screen name="rehber" options={{ title: 'Rehber', tabBarIcon: ikon(kutsal ? '🕋' : '🧭') }} />
-      <Tabs.Screen name="eglence" options={{ title: 'Yarışma', tabBarIcon: ikon('🧠') }} />
-      <Tabs.Screen name="vakitler" options={{ title: 'Vakit', tabBarIcon: ikon('🕌'), href: kutsal ? undefined : null }} />
-      <Tabs.Screen name="acil" options={{ title: 'Acil', tabBarIcon: ikon('🆘') }} />
+      <Tabs.Screen name="bugun" options={{ title: sonra ? 'Ana sayfa' : 'Bugün', tabBarIcon: ikon('🏠') }} />
+      <Tabs.Screen name="biletler" options={{ title: 'Bilet', tabBarIcon: ikon('🎫'), href: gizle }} />
+      <Tabs.Screen name="duyurular" options={{ title: 'Duyuru', tabBarIcon: ikon('📣'), tabBarBadge: okunmamis || undefined, href: gizle }} />
+      <Tabs.Screen name="rehber" options={{ title: 'Rehber', tabBarIcon: ikon(kutsal ? '🕋' : '🧭'), href: gizle }} />
+      <Tabs.Screen name="eglence" options={{ title: 'Yarışma', tabBarIcon: ikon('🧠'), href: gizle }} />
+      <Tabs.Screen name="vakitler" options={{ title: 'Vakit', tabBarIcon: ikon('🕌'), href: kutsal || sonra ? undefined : null }} />
+      <Tabs.Screen name="acil" options={{ title: 'Acil', tabBarIcon: ikon('🆘'), href: gizle }} />
     </Tabs>
   );
 }

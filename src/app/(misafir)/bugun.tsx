@@ -1,3 +1,4 @@
+import { TurSonrasiEkrani } from '../../bilesen/TurSonrasi';
 import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -58,8 +59,8 @@ export default function Bugun() {
 
   if (!v) {
     return (
-      <Ekran baslik="İsmail Coşar Turizm" yenile={yenile} yenileniyor={yenileniyor}>
-        {m.kapali ? (
+      <Ekran baslik={m.kapali && m.sonra ? m.sonra.ad : 'İsmail Coşar Turizm'} alt={m.kapali && m.sonra ? 'Yolculuk tamamlandı' : undefined} yenile={yenile} yenileniyor={yenileniyor}>
+        {m.kapali && m.sonra ? <TurSonrasiEkrani s={m.sonra} /> : m.kapali ? (
           <>
             <Bos yazi="Bu grubun uygulaması kapatılmış. Yolculuğunuz sona erdiyse hayırlı olsun; yeni bir yolculuk için rehberinizin gönderdiği yeni kodla giriş yapabilirsiniz." />
             <Dugme yazi="Başka bir grupla giriş yap" onPress={() => m.cikis()} />
